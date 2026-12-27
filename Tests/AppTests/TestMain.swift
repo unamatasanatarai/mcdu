@@ -28,5 +28,6 @@ struct TestMain {
     static let suites: [(String, (TestRunner) -> Void)] = [
         ("App", AppTests.run),
         ("Format", FormatTests.run),
+        ("Options", OptionsTests.run),
     ]
 }

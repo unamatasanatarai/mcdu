@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.1** (2026-12-27)
+- Spec version: **1.2** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -329,7 +329,13 @@ with `-psn_` (old Finder launch noise) are ignored.
 
 Errors: `Unrecognized option '<opt>'.`, `Multiple directories given, see mcdu -h for help.`,
 `The -o flag can only be given once.`, `The -f flag can only be given once.`,
-`Unknown --sort option: <v>.`, and similar for an invalid enum value or a missing value.
+`Unknown --sort option: <v>.` (likewise `Unknown --graph-style option: <v>.`,
+`Unknown --shared-column option: <v>.`, `Unknown --color option: <v>.`),
+`Invalid number of threads: <v>.`, `Option '<opt>' requires an argument.`,
+`Option '<opt>' does not take an argument.` (for `--flag=value`), and for `-X`:
+`Error reading <file>: <reason>.` Options valid only on the command line (`-h -v -f -o`) are
+`Unrecognized option` in a config file. If `-h`/`-v` appears, parsing stops there and the action
+wins over any later error.
 Launched from a terminal, errors go to stderr with exit code 1. Launched from the GUI, the same
 text appears in an `NSAlert`, then the app quits (or, for an Open… failure, the window closes).
 
@@ -1035,3 +1041,5 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   Classic Blue (cyan cursor), a style → slot mapping, ported `readable()`, theme-driven window
   appearance. `--color` takes the preset names. New `border` style. Steps S6 and §13.2 updated.
   Repository URL decided (D3).
+- **1.2 — 2026-12-27:** §7.2: exact error messages for invalid values, missing or unexpected
+  option values, and -X file errors (pinned during S2).
