@@ -29,7 +29,7 @@ enum Bg {
 }
 
 /// A key press, as GridView translates it (SPEC.md §12.4).
-enum Key: Equatable {
+enum Key: Hashable {
     case up, down, left, right, enter, backspace, escape, pageUp, pageDown, home, end
     case char(Character)
 }
@@ -72,21 +72,41 @@ struct Screen: Equatable {
 
     mutating func style(_ bg: Bg, _ role: Style) { current = bg.style(role) }
 
-    /// Writes `s` at the cursor and advances it; anything past the right edge is dropped.
+    /// Writes `s` at the cursor with curses' line semantics (see `put`).
     mutating func addstr(_ s: String) {
-        for ch in s { put(ch) }
+        for ch in s where !put(ch) { return }
     }
 
     mutating func addch(_ ch: Character) { put(ch) }
 
-    private mutating func put(_ ch: Character) {
+    /// Writes one character like curses' waddch; false when the rest of the current string is lost.
+    /// A character that does not fit on its row continues at column 0 of the next row. The bottom
+    /// row cannot wrap: once a character fills its last cell the cursor stays there and the rest
+    /// of that call is dropped, so every later call overwrites the last cell with its first
+    /// character. ncdu's screens show both effects in narrow windows.
+    @discardableResult
+    private mutating func put(_ ch: Character) -> Bool {
         let width = Format.width(String(ch))
-        guard width > 0 else { return }
-        if inside(row, col) && col + width <= cols {
-            set(row, col, Cell(text: String(ch), style: current, wide: width > 1))
-            if width > 1 { set(row, col + 1, Cell(text: "", style: current, wide: false)) }
+        guard width > 0 else { return true }
+        wrapIfNeeded(width)
+        if inside(row, col) && col + width <= cols { write(ch, width) }
+        guard row == rows - 1 && col + width >= cols else {
+            col += width
+            return true
         }
-        col += width
+        col = cols - 1
+        return false
+    }
+
+    private mutating func wrapIfNeeded(_ width: Int) {
+        guard col + width > cols && row < rows - 1 else { return }
+        row += 1
+        col = 0
+    }
+
+    private mutating func write(_ ch: Character, _ width: Int) {
+        set(row, col, Cell(text: String(ch), style: current, wide: width > 1))
+        if width > 1 { set(row, col + 1, Cell(text: "", style: current, wide: false)) }
     }
 
     private func inside(_ r: Int, _ c: Int) -> Bool { r >= 0 && r < rows && c >= 0 && c < cols }
@@ -95,11 +115,10 @@ struct Screen: Equatable {
         if inside(r, c) { cells[r * cols + c] = cell }
     }
 
-    /// `n` copies of `ch` from the cursor; like curses, the cursor does not move.
+    /// `n` copies of the one-column `ch` from the cursor, clipped at the edge; like curses, the
+    /// cursor does not move.
     mutating func hline(_ ch: Character, _ n: Int) {
-        let (r, c) = (row, col)
-        for _ in 0..<max(0, n) { put(ch) }
-        move(r, c)
+        for c in col..<max(col, min(cols, col + n)) { set(row, c, Cell(text: String(ch), style: current, wide: false)) }
     }
 
     /// ncdu's addsize: the number in `num`, the unit in `default`, on `bg`.

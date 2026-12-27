@@ -40,5 +40,6 @@ struct TestMain {
         ("Headless", HeadlessTests.run),
         ("Screen", ScreenTests.run),
         ("GridView", GridViewTests.run),
+        ("Browser", BrowserTests.run),
     ]
 }

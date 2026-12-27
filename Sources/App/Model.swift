@@ -118,6 +118,12 @@ final class Node {
     }
 }
 
+/// Nodes are compared by identity: two entries are the same only if they are the same object.
+extension Node: Hashable {
+    static func == (a: Node, b: Node) -> Bool { a === b }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
 infix operator +|: AdditionPrecedence
 
 /// Saturating addition for size sums.

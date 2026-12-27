@@ -14,21 +14,33 @@ enum ScreenTests {
             try expectEqual(s[1, 2], Cell())
             try expectEqual(Screen(rows: -1, cols: 5).lines, [])
         }
-        t("addstr writes with the current style and clips at the right edge") {
-            var s = Screen(rows: 2, cols: 5)
+        t("addstr writes with the current style and wraps like curses") {
+            var s = Screen(rows: 3, cols: 5)
             s.move(0, 3)
             s.style(.num)
             s.addstr("abc")
-            try expectEqual(s.lines, ["   ab", "     "])
-            try expectEqual(s[0, 3].style, .num)
-            try expectEqual(s.col, 6)
+            try expectEqual(s.lines, ["   ab", "c    ", "     "])
+            try expectEqual(s[1, 0].style, .num)
+            try expectEqual(s.col, 1)
             s.move(5, 0)
             s.addstr("x")
             s.move(-1, 0)
             s.addch("y")
-            s.move(1, -1)
-            s.addstr("zq")
-            try expectEqual(s.lines, ["   ab", "q    "])
+            try expectEqual(s.lines, ["   ab", "c    ", "     "])
+        }
+        t("the bottom row cannot wrap: each call puts its first overflowing character in the last cell") {
+            var s = Screen(rows: 2, cols: 6)
+            s.move(1, 0)
+            s.addstr("Items:")
+            try expectEqual(s.lines[1], "Items:")
+            s.addstr(" 34")
+            try expectEqual(s.lines[1], "Items ")
+            s.addnum(.default, 34, separator: ",")
+            try expectEqual(s.lines[1], "Items3")
+            try expectEqual(s.col, 5)
+            s.move(0, 4)
+            s.addstr("wrap")
+            try expectEqual(s.lines, ["    wr", "apems3"])
         }
         t("wide characters take two cells; zero-width ones are skipped") {
             var s = Screen(rows: 1, cols: 5)
@@ -39,7 +51,7 @@ enum ScreenTests {
             edge.move(0, 2)
             edge.addstr("Ｗ")
             try expectEqual(edge.lines, ["   "])
-            try expectEqual(edge.col, 4)
+            try expectEqual(edge.col, 2)  // a one-row screen is the bottom row: the cursor sticks
         }
         t("hline does not move the cursor") {
             var s = Screen(rows: 1, cols: 6)

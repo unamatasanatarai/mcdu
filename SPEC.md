@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.7** (2026-12-27)
+- Spec version: **1.8** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -115,6 +115,7 @@ Tests/AppTests/
   <Area>Tests.swift     one file per source file above
 scripts/make_fixture.sh deterministic on-disk fixture tree for parity checks (§13.3)
 scripts/parity.sh       runs the §13.3 diff: `scripts/parity.sh [scan flags]`, exit 0 = identical
+scripts/screen_parity.sh compares rendered screens with ncdu's (ncdu in a detached tmux session)
 ```
 
 Threading: the scanner and deleter run on a background `Thread`. They report progress through
@@ -430,7 +431,12 @@ the same messages:
 
 `struct Screen { rows, cols: Int; cells: [Cell] }` with `struct Cell { text: String; style: Style; wide: Bool }`.
 `text` is one grapheme cluster, `""` for the right half of a wide character.
-Writes past `cols` are clipped. Every renderer is a pure function `(state, rows, cols) -> Screen`.
+Writes follow curses' `waddch` rules, because ncdu's narrow screens depend on them: a character
+that doesn't fit on its row continues at column 0 of the next row. The **bottom row** can't wrap:
+once a character fills its last cell the cursor stays there and the rest of that write call is
+dropped, so each later call overwrites the last cell with its first character (ncdu's footer at
+60 columns ends in `I<first digit of the item count>`). `hline` clips and doesn't move the cursor.
+Every renderer is a pure function `(state, rows, cols) -> Screen`.
 `Screen.lines` (plain text, trailing spaces kept) is what golden tests compare.
 
 Primitives (same names as ncdu's so the tables below map 1:1): `move(r,c)`, `addstr`, `addch`,
@@ -611,11 +617,12 @@ Derivation: `bar = max(80/7, 10) = 11`. Graph values are in blocks: `max = 4096`
   space in hash style (`▌` in half-block). The remaining cells are spaces.
 - `empty`: all spaces, flag `e`.
 
-Columns: flag at 0, size at 2–10, `[` at 12, `]` at 24, name at 25.
+Columns: flag at 0, size at 2–10, `[` at 12, `]` at 24; the graph advances the column by
+3 + 11 = 14 to 26, so the name (its `/` or space) starts at 26.
 Items = big(1 + 1) + a.bin(1) + empty(1) = 4.
 
 ```
-mcdu 0.1.0 ~ Use the arrow keys to navigate, press ? for help
+mcdu <VERSION> ~ Use the arrow keys to navigate, press ? for help
 --- /tmp/demo -----------------------------------------------------------------
     2.0 MiB [###########] /big
     1.0 MiB [#####      ]  a.bin
@@ -632,7 +639,10 @@ The parent row is never sorted. The comparator, in order:
 2. By column (descending reverses the comparison, ties fall through):
    `blocks`: blocks, then size. `size`: size, then blocks.
    `items`: items (non-dirs = 0), then blocks, then size.
-   `mtime`: an item without ext sorts first, then by mtime.
+   `mtime`: an item **with** extended data sorts first (whatever the order), then by mtime.
+   Directories use the latest mtime in their subtree (ncdu propagates it while loading), and
+   the mtime column shows that value too.
+   The sort is stable (ties keep scan order).
 3. By name. In descending order compare (b, a). Natural sort = a port of `strnatcmp`
    (sourcefrog/natsort: skips whitespace, compares digit runs left-aligned when one starts with
    `0`, otherwise right-aligned). Without natsort: bytewise compare of the UTF-8 bytes. The
@@ -645,10 +655,11 @@ apparent size, and switches the sort column between `blocks` and `size` when sor
 
 ### 10.5 Cursor and views
 
-- Each directory path remembers a *view*: `top` row and the selected entry's name. Entering a
-  directory restores its view, or starts at the top. Going back to the parent puts the cursor on
-  the directory you came from. After a re-sort or filter change the cursor stays on the same
-  name if it's still listed, else goes to index 0.
+- Each directory path remembers a *view*: `top` row and the selected entry's name (none for the
+  parent row). Like ncdu, the current view is saved after **every** browser key. Loading a
+  listing (entering a dir, going back, re-sorting, toggling hidden items) restores that dir's
+  saved view: the cursor goes to the saved name if it's listed, else to index 0. Going back
+  therefore lands on the directory you came from.
 - Scrolling: if `cursor < top`, set `top = cursor`. If `cursor ≥ top + numrows`, set
   `top = cursor − numrows + 1`.
 
@@ -659,7 +670,7 @@ apparent size, and switches the sort column between `blocks` and `size` when sor
 | `↑` `k` / `↓` `j` | move cursor (clamped) |
 | `Home` / `End` | first / last item |
 | `PgUp` / `PgDn` | move by `rows − 3` (clamped) |
-| `→` `l` `Enter` | open the selected dir. On `/..`, go to the parent. Other entries: nothing |
+| `→` `l` `Enter` | open the selected dir (`dir` only, not otherfs/kernfs). On `/..`, go to the parent. Other entries: nothing |
 | `←` `h` `<` `Backspace` | go to the parent (if not at the root) |
 | `n` `s` `C` `M` `t` | sort (§10.4); `t` toggles dirs-first |
 | `a` | disk usage ⇄ apparent size |
@@ -668,10 +679,10 @@ apparent size, and switches the sort column between `blocks` and `size` when sor
 | `c` | toggle item counts |
 | `m` | toggle mtime column (only with `-e`; otherwise ignored) |
 | `e` | toggle hidden/excluded items (reloads the listing) |
-| `i` | info overlay for the selected item (not on `/..`) |
+| `i` | info overlay for the selected item (nothing on `/..` or an empty list) |
 | `r` | refresh the current dir (§11.7), or a message if disabled |
 | `b` | open Terminal here (§12.3), or a message if disabled |
-| `d` | delete the selected item (§11.6), or a message if disabled; nothing on `/..` or an empty list |
+| `d` | delete the selected item (§11.6). Empty list: nothing. If deletion is disabled the message shows (also on `/..`); otherwise nothing on `/..`. The cursor afterwards goes to the next row, else the previous one |
 | `?` | help overlay |
 | `q` | close this window (with confirm-quit: the quit dialog first) |
 
@@ -954,6 +965,13 @@ jq -S 'walk(if type=="array" then (if (.[0]|type)=="object" and (.[0]|has("name"
 `scripts/parity.sh [flags]` does all of this in a temp dir (normalizing with `python3`, so `jq`
 is not needed), also diffs `mcdu -f a.json -o c.json` against ncdu's file (import parity, from
 S5 on), and cleans up after itself.
+
+**Screen parity (from S7 on):** `scripts/screen_parity.sh` runs the real ncdu in a detached tmux
+session on a private socket (nothing is shown), imports the fixture's export, sends keys, captures
+the screen as text, and diffs it with mcdu's render of the same state (built into a small harness
+from `Sources/App`). Its built-in scenarios cover navigation, every display toggle and sort key,
+`-e`/mtime, all graph styles, `--si`, natsort, hidden files and widths from 20 to 120 columns.
+Every screen must be identical apart from the version. Needs `tmux` and `ncdu`.
 Repeat with `-e`, `-x`, `--exclude-caches`, `--exclude '*.bin'` and `-L`. Visual parity: run
 `ncdu DIR` in Terminal next to the mcdu window at the same rows×cols. Every screen must match
 character for character (colours per §9.4).
@@ -1113,3 +1131,8 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.8 — 2026-12-27:** S7, checked against ncdu's browser.zig and real ncdu screens: §9.1 curses
+  write rules (wrapping, the bottom-row overflow quirk); §10.3 the name starts at column 26 in
+  the golden; §10.4 mtime sort puts entries *with* extended data first, dirs use the subtree's
+  latest mtime, and the sort is stable; §10.5 views are saved after every key; §10.6 `d`/`i` on
+  `/..`, Enter only opens `dir`s; §13.3 `scripts/screen_parity.sh`.
