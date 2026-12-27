@@ -118,5 +118,15 @@ else
     compare 24 80 "q" --confirm-quit
     compare 24 80 "q n" --confirm-quit
     compare 10 60 "?"
+    # The delete confirm box (never confirmed: "yes" is not selected and Enter is not sent).
+    compare 24 80 "d" --enable-delete
+    compare 24 80 "Down Down d" --enable-delete
+    compare 24 80 "d Left" --enable-delete
+    compare 24 80 "d Right Right" --enable-delete
+    compare 24 80 "d Right Right Left Left Left Right" --enable-delete
+    compare 24 80 "d q" --enable-delete
+    compare 24 80 "d x" --enable-delete
+    compare 24 80 "d" --enable-delete --delete-command=trash
+    compare 10 60 "d" --enable-delete
 fi
 exit $(( failures > 0 ))

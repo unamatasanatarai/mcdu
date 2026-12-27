@@ -46,9 +46,9 @@ enum AppTests {
                 try expectEqual(imported.browser.items.compactMap { $0?.name }, ["f"])
                 inv = Invocation()
                 inv.scanDir = dir.path
-                let scanned = try AppDelegate.loadSession(inv).unwrap()
-                try expectEqual(scanned.browser.imported, false)
-                try expectEqual(scanned.browser.items.compactMap { $0?.name }, ["e.json"])
+                let scanning = try AppDelegate.loadSession(inv).unwrap()
+                try expectEqual(scanning.mode, .scanning(ScanScreen()))
+                try expectEqual(scanning.browser.root.name, Scanner.resolve(dir.path))
                 inv = Invocation()
                 inv.importFile = dir.appendingPathComponent("missing").path
                 var failed = false

@@ -26,16 +26,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.logger.info("\(AppConfig.appName, privacy: .public) started.")
     }
 
-    /// The tree to browse: the export given with -f, else a scan of the given directory; nil when
+    /// The window's session: the export given with -f (read before the window opens), else a
+    /// scan of the given directory (run by the window behind the progress screen); nil when
     /// neither was given (the sample screen until the open panel exists, step S10).
     static func loadSession(_ inv: Invocation) throws -> Session? {
         if let file = inv.importFile {
             let root = try JSONImport.load(file, extended: inv.options.extended)
             return Session(browser: Browser(root: root, options: inv.options, imported: true))
         }
-        guard let dir = inv.scanDir else { return nil }
-        let root = try Scanner(options: inv.options).scan(Scanner.resolve(dir))
-        return Session(browser: Browser(root: root, options: inv.options))
+        return inv.scanDir.map { Session.scanning(Scanner.resolve($0), options: inv.options) }
     }
 
     /// Opens a window for `session` and keeps its controller until the window closes.

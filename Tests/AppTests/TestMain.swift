@@ -42,5 +42,6 @@ struct TestMain {
         ("GridView", GridViewTests.run),
         ("Browser", BrowserTests.run),
         ("Session", SessionTests.run),
+        ("Tasks", TaskTests.run),
     ]
 }

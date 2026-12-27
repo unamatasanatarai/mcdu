@@ -377,3 +377,180 @@ enum MessageOverlay {
         s.addstr("Press any key to continue")
     }
 }
+
+// MARK: Scan progress (SPEC.md §11.5)
+
+/// The scan screen's own state; the counters come from ScanProgress.
+struct ScanScreen: Equatable {
+    /// `q` was pressed with --confirm-quit: "Press y to confirm".
+    var confirmQuit = false
+    /// ncdu's animation_pos, advanced once per refresh interval (ncdu advances it before its
+    /// first draw, so it starts at 1).
+    var frame = 1
+    /// The directory that couldn't be opened ("Scan error" box), or nil while scanning.
+    var error: String?
+
+    static let animation = Array("Scanning...")
+
+    mutating func tick() {
+        frame += 1
+        if frame >= Self.animation.count * 2 { frame = 0 }
+    }
+
+    /// ncdu sink.draw: an empty screen with the progress, finalizing or error box.
+    func render(_ s: inout Screen, _ p: ScanProgress.Snapshot, threads: Int, animate: Bool, si: Bool, separator: String) {
+        let width = max(0, s.cols - 5)
+        if let path = error { return Self.drawError(&s, path, width) }
+        if p.finalizing { return Self.drawFinalizing(&s, width) }
+        drawProgress(&s, p, width, threads: threads, animate: animate, si: si, separator: separator)
+    }
+
+    private static func drawFinalizing(_ s: inout Screen, _ width: Int) {
+        let box = s.box(4, width, title: "Finalizing")
+        box.move(&s, 2, 2)
+        s.addstr("Counting hardlinks... ")
+    }
+
+    private func drawProgress(_ s: inout Screen, _ p: ScanProgress.Snapshot, _ width: Int, threads: Int, animate: Bool, si: Bool, separator: String) {
+        let numthreads = min(max(1, threads), max(1, s.rows - 10))
+        let box = s.box(8 + numthreads, width, title: "Scanning...")
+        Self.drawTotals(&s, box, p, width, si: si, separator: separator)
+        for i in 0..<numthreads {
+            box.move(&s, 3 + i, 4)
+            let path = i < p.currentPaths.count ? p.currentPaths[i] : nil
+            s.addstr(Format.shorten(Format.display(path ?? "(waiting)"), max(0, width - 6)))
+        }
+        Self.drawWarning(&s, box, p.lastError, numthreads, width)
+        drawPrompt(&s, box, numthreads, width)
+        if animate && width > 40 { drawAnimation(&s, box, numthreads) }
+    }
+
+    private static func drawTotals(_ s: inout Screen, _ box: Box, _ p: ScanProgress.Snapshot, _ width: Int, si: Bool, separator: String) {
+        box.move(&s, 2, 2)
+        s.addstr("Total items: ")
+        s.addnum(.default, p.files, separator: separator)
+        guard width > 48 else { return }
+        box.move(&s, 2, 30)
+        s.addstr("size: ")
+        s.addsize(.default, p.bytes, si: si)
+    }
+
+    private static func drawWarning(_ s: inout Screen, _ box: Box, _ error: String?, _ numthreads: Int, _ width: Int) {
+        guard let error = error else { return }
+        box.move(&s, 4 + numthreads, 2)
+        s.style(.bold)
+        s.addstr("Warning: ")
+        s.style(.default)
+        s.addstr("error scanning " + Format.shorten(Format.display(error), max(0, width - 28)))
+        box.move(&s, 5 + numthreads, 3)
+        s.addstr("some directory sizes may not be correct.")
+    }
+
+    private func drawPrompt(_ s: inout Screen, _ box: Box, _ numthreads: Int, _ width: Int) {
+        box.move(&s, 6 + numthreads, max(0, width - (confirmQuit ? 20 : 18)))
+        HelpOverlay.keyHint(&s, "Press ", confirmQuit ? "y" : "q", confirmQuit ? " to confirm" : " to abort")
+    }
+
+    /// "Scanning..." types itself out over 11 frames, then is erased from the end.
+    private func drawAnimation(_ s: inout Screen, _ box: Box, _ numthreads: Int) {
+        let text = Self.animation
+        if frame < text.count {
+            box.move(&s, 6 + numthreads, 2)
+            return s.addstr(String(text[0...frame]))
+        }
+        for i in stride(from: text.count - 1, to: frame - text.count, by: -1) {
+            box.move(&s, 6 + numthreads, 2 + i)
+            s.addstr(String(text[i]))
+        }
+    }
+
+    private static func drawError(_ s: inout Screen, _ path: String, _ width: Int) {
+        let box = s.box(6, width, title: "Scan error")
+        box.move(&s, 2, 2)
+        s.addstr("Unable to open directory:")
+        box.move(&s, 3, 4)
+        s.addstr(Format.shorten(Format.display(path), max(0, width - 10)))
+        box.move(&s, 4, max(0, width - 27))
+        s.addstr("Press any key to continue")
+    }
+}
+
+// MARK: Delete (SPEC.md §11.6)
+
+/// A row of buttons; h/← and l/→ move the selection like ncdu's confirm and error boxes.
+struct Buttons: Equatable {
+    var selected: Int
+
+    /// Moves the selection; false if `key` isn't a selection key.
+    mutating func move(_ key: Key) -> Bool {
+        if key == .char("h") || key == .left {
+            selected = max(0, selected - 1)
+            return true
+        }
+        guard key == .char("l") || key == .right else { return false }
+        selected = min(2, selected + 1)
+        return true
+    }
+
+    func draw(_ s: inout Screen, _ box: Box, _ labels: [(Int, String)]) {
+        for (i, label) in labels.enumerated() {
+            box.move(&s, 4, label.0)
+            s.style(i == selected ? .sel : .default)
+            s.addstr(label.1)
+        }
+        s.style(.default)
+    }
+}
+
+struct DeleteConfirm: Equatable {
+    let node: Node
+    let next: Node?
+    /// yes, no, don't ask me again; ncdu starts on "no".
+    var buttons = Buttons(selected: 1)
+
+    func render(_ s: inout Screen, command: String) {
+        let box = s.box(6, 60, title: "Confirm delete")
+        box.move(&s, 1, 2)
+        if command.isEmpty {
+            s.addstr("Are you sure you want to delete \"" + Format.shorten(Format.display(node.name), 21) + "\"")
+            if node.etype != .dir {
+                s.addstr("?")
+            } else {
+                box.move(&s, 2, 18)
+                s.addstr("and all of its contents?")
+            }
+        } else {
+            s.addstr("Are you sure you want to run \"" + Format.shorten(Format.display(command), 25) + "\"")
+            box.move(&s, 2, 4)
+            s.addstr("on \"" + Format.shorten(Format.display(node.name), 50) + "\"")
+        }
+        buttons.draw(&s, box, [(15, "yes"), (25, "no"), (31, "don't ask me again")])
+    }
+}
+
+struct DeleteError: Equatable {
+    /// The path as ncdu shows it (root excluded).
+    let path: String
+    let code: Int32
+    /// abort, ignore, ignore all.
+    var buttons = Buttons(selected: 0)
+
+    func render(_ s: inout Screen) {
+        let box = s.box(6, 60, title: "Error")
+        box.move(&s, 1, 2)
+        s.addstr("Error deleting " + Format.shorten(Format.display(path), 41))
+        box.move(&s, 2, 4)
+        s.addstr(Format.errorString(code))
+        buttons.draw(&s, box, [(14, "abort"), (23, "ignore"), (33, "ignore all")])
+    }
+}
+
+enum DeletingOverlay {
+    static func render(_ s: inout Screen, _ path: String) {
+        let box = s.box(6, 60, title: "Deleting...")
+        box.move(&s, 2, 2)
+        s.addstr(Format.shorten(Format.display(path), 56))
+        box.move(&s, 4, 41)
+        HelpOverlay.keyHint(&s, "Press ", "q", " to abort")
+    }
+}

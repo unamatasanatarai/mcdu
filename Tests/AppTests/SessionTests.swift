@@ -214,11 +214,17 @@ enum SessionTests {
     static func routing(_ t: TestRunner) {
         t("side effects come back as Effects") {
             var s = session()
+            try expectEqual(press(&s, .char("b")), [.shell("/tmp/demo")])
             let root = s.browser.dir
             try expectEqual(press(&s, .char("r")), [.refresh(root)])
-            try expectEqual(press(&s, .char("b")), [.shell("/tmp/demo")])
+            try expectEqual(s.mode, .scanning(ScanScreen()))
+            s.scanFinished(.failure(ScanError.cancelled), path: "/tmp/demo")
+            press(&s, .char("x"))                                   // leaves the scan error box
+            try expectEqual(s.mode, .browser)
             let big = s.browser.selected!
-            try expectEqual(press(&s, .char("d")), [.delete(big, next: s.browser.items[1])])
+            try expectEqual(press(&s, .char("d"), .char("h"), .enter), [.delete(big, next: s.browser.items[1])])
+            try expectEqual(s.mode, .deleting("/big"))
+            s.deleteFinished(big, next: s.browser.items[1])
             s.show(message: ["x"])
             try expectEqual(press(&s, .char("q")), [])
             try expectEqual(s.message, nil)

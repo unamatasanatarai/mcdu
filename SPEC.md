@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.9** (2026-12-27)
+- Spec version: **1.10** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -794,12 +794,18 @@ The whole window shows an empty screen (default style) with the box on top. Box 
 - Animation (only when the refresh interval is < 1 s and width > 40): at (6+T,2), "Scanning..."
   types itself out one character per frame over 11 frames, then erases from the end over the next
   11 frames.
-- Keys: `q` aborts, or toggles the confirm prompt when confirm-quit is on. `y`/`Y` confirms. Any
-  other key clears the prompt.
-- Finalizing phase: box 4×(cols−5) titled `Finalizing` with
-  `Counting hardlinks... <done> / <total>`.
-- Scan error on a refresh: box 6×(cols−5) titled `Scan error`, showing
-  `Unable to open directory:` and the path, and `Press any key to continue`.
+- The animation frame starts at 1 (ncdu advances it before its first draw) and cycles 0…21.
+- Keys: `q` quits — in mcdu it closes the window (§15 deviation 10), during the first scan and
+  during a refresh, exactly where ncdu quits. With confirm-quit, `q` toggles the confirm prompt
+  and `y`/`Y` confirms. Any other key clears the prompt.
+- Finalizing phase: box 4×(cols−5) titled `Finalizing` with `Counting hardlinks... ` (mcdu
+  counts hard links in one pass, so ncdu's `<done> / <total>` counter isn't shown).
+- Scan error: box 6×(cols−5) titled `Scan error`, showing `Unable to open directory:` at (2,2),
+  the path shortened to width−10 at (3,4), and `Press any key to continue` at (4, width−27).
+  After a refresh any key goes back to the browser with the old tree. After a failed first scan
+  (ncdu prints the error and exits) any key closes the window.
+- The scan runs on a background thread. The window redraws the progress every refresh interval
+  (`--update-delay`), and closing the window cancels the scan.
 
 ### 11.6 Delete (`d`)
 
@@ -813,28 +819,37 @@ The whole window shows an empty screen (default style) with the box on top. Box 
   - Keys: `h`/`←` select the previous button, `l`/`→` the next. `Enter` activates: yes →
     delete; no → cancel; don't ask → turn confirm-delete off for this session and delete. `q`
     cancels. Other keys do nothing.
-- Progress box 6×60 titled `Deleting...`: the path (root excluded) shortened to 56 at (2,2), and
-  `Press q to abort` at (4,41). `q` stops after the current item.
+- Progress box 6×60 titled `Deleting...` on an empty screen: ncdu's path (the parent without the
+  root, `/`, the name: `/big` for a child of the root, `big/x.bin` below it) shortened to 56 at
+  (2,2), and `Press q to abort` at (4,41). `q` stops after the current item.
+- Deletion runs on a background thread. While it runs only the deletion boxes are drawn (the
+  browser isn't touched), and the worker waits for the user's answer to an error box.
 - Built-in deletion, depth-first: open each dir, delete its children, then `rmdir`; files use
   `unlink`. After each success, remove the node and subtract its stats from all ancestors.
+  A directory that can't be opened is an error (ncdu opens it before deleting its children).
   An `rmdir` that fails with `ENOTEMPTY` when some children could not be deleted is **not** an
   error (it's expected).
 - Error box 6×60 titled `Error`: `Error deleting <path shortened to 41>` at (1,2), the reason at
   (2,4), and buttons `abort` (14), `ignore` (23), `ignore all` (33). Initial selection `abort`.
-  Keys as in the confirm box. "ignore all" suppresses further error boxes for this deletion.
+  Keys as in the confirm box (`q` = abort). "ignore all" suppresses error boxes for the rest
+  of the window's life, like ncdu's session-wide flag. The error box is drawn on an empty
+  screen.
 - `--delete-command CMD`: set `NCDU_DELETE_PATH=<abs path>` in the environment and run
   `/bin/sh -c "CMD \"$NCDU_DELETE_PATH\""` with no window, waiting for it to finish.
   Afterwards `lstat` the path: if it's gone, remove the node. If it's still there, replace the
-  node with fresh stats, and if it's a directory, refresh it (§11.7). A non-zero exit shows a
-  message: `Command returned with error code <n>.`
+  node with fresh stats (only when the old or the new item isn't a directory), and if it's a
+  directory, refresh it (§11.7). A non-zero exit shows a message box:
+  `Command returned with error code <n>.` (`signal code <n>` when it was killed;
+  `Error running command: <reason>` when it couldn't start). ncdu prints these in the terminal.
 - Afterwards: `recomputeTotals`, reload the listing, and select the item that followed the
   deleted one (or the one before it if it was last). If deletion failed, keep the selection on it.
 
 ### 11.7 Refresh (`r`)
 
 Rescan the current directory's absolute path into a *new* subtree, using the progress UI from
-§11.5. On success, replace the old subtree's children and own stats, then `recomputeTotals` and
-reload the listing. On abort or error, keep the old subtree.
+§11.5. On success, move the new subtree's children and own stats into the old directory node
+(so the browser's path stays valid), then `recomputeTotals` and reload the listing with the
+saved view. On error, keep the old subtree.
 
 ## 12. macOS shell
 
@@ -885,7 +900,8 @@ reload the listing. On abort or error, keep the old subtree.
 
 Instead of a subshell (a window has no TTY), open the current directory in the terminal app:
 `/usr/bin/open -a <terminal-app> <dir>`, default `Terminal`. If that fails, show a message box:
-`Unable to open <app>: <reason>`. Disabled by `-rr`, `--disable-shell`, or when imported.
+`Unable to open <app>: <reason>`, where the reason is `open exited with code <n>`,
+`open was stopped by signal <n>`, or the error from starting it. Disabled by `-rr`, `--disable-shell`, or when imported.
 
 ### 12.4 Key translation (`GridView.keyDown`)
 
@@ -990,7 +1006,8 @@ Every screen must be identical apart from the version. From S8 on the scenarios 
 help tabs and scrolling, the info box (dirs, links, both tabs, Enter on a link, following the
 cursor), quit confirm and message boxes, with mcdu's three deliberate help texts (`mcdu help`,
 `Quit mcdu`, `Open Terminal in current directory`) substituted into ncdu's screen first. Needs
-`tmux` and `ncdu`.
+`tmux` and `ncdu`. From S9 on it also compares the delete confirm box (`--enable-delete` on the
+import, with and without `--delete-command`; never confirmed).
 Repeat with `-e`, `-x`, `--exclude-caches`, `--exclude '*.bin'` and `-L`. Visual parity: run
 `ncdu DIR` in Terminal next to the mcdu window at the same rows×cols. Every screen must match
 character for character (colours per §9.4).
@@ -1150,6 +1167,13 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.10 — 2026-12-27:** S9, from ncdu's sink.zig, delete.zig and main.zig: §11.5 `q`
+  closes the window during scans (as ncdu quits), the animation's first frame, Finalizing
+  without counts, the scan error box's layout and what a key does after it, background
+  scanning; §11.6 the shown path format, empty-screen boxes, background deletion, the
+  open-directory error, "ignore all" lasting for the window, the command result messages;
+  §11.7 the refresh keeps the directory node; §12.3 the open failure reasons; §13.3
+  delete-confirm scenarios.
 - **1.9 — 2026-12-27:** Minimum macOS raised from 12.0 to 12.7.6 (the owner's rule: the
   development Mac's version), in §1, the build config, Package.swift and the README. S8: §9.1 refused `move` outside the screen (curses wmove); §11.2
   timestamp style and which keys close the info box; §11.4 the closing key is swallowed; §11.4a

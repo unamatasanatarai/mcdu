@@ -17,6 +17,8 @@ final class ScanProgress {
         var bytes: UInt64 = 0
         var currentPaths: [String?] = [nil]
         var lastError: String?
+        /// Counting hard links after the walk (the "Finalizing" box).
+        var finalizing = false
     }
 
     private let lock = NSLock()
@@ -55,6 +57,12 @@ final class ScanProgress {
         lock.unlock()
     }
 
+    func setFinalizing() {
+        lock.lock()
+        state.finalizing = true
+        lock.unlock()
+    }
+
     func setError(_ path: String) {
         lock.lock()
         state.lastError = path
@@ -63,7 +71,7 @@ final class ScanProgress {
 }
 
 /// The result of stat'ing one directory entry.
-struct EntryStat {
+struct EntryStat: Equatable {
     var etype: EType
     var blocks: UInt64
     var size: UInt64
@@ -132,6 +140,7 @@ final class Scanner {
         let root = EntryStat(st).node(named: path, extended: options.extended)
         try scanDirectory(root, fd: fd, level: rules.level(forRoot: path), path: path)
         progress.setCurrent(nil)
+        progress.setFinalizing()
         Totals.recompute(root)
         return root
     }
