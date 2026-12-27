@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the unit test suite with coverage instrumentation, runs it, and writes
-# build/coverage/export.json (llvm-cov export) for tools/crap.
+# build/coverage/export.json (llvm-cov export). The CRAP gate (`crap check`) runs its own
+# coverage command from .crap.toml.
 
 set -euo pipefail
 

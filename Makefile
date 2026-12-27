@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build run kill test coverage crap crap-baseline dmg release revoke clean
+.PHONY: help build run kill test coverage dmg release revoke clean
 
 APP_NAME  ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$APP_NAME"')
 APP_DISPLAY_NAME ?= $(shell bash -c 'source ./scripts/config.sh && echo "$${APP_DISPLAY_NAME:-$$APP_NAME}"')
@@ -44,14 +44,6 @@ test:
 ## coverage: Run tests with coverage instrumentation (build/coverage/export.json)
 coverage:
 	@./scripts/coverage.sh
-
-## crap: Recompute coverage and fail if any function exceeds the CRAP threshold or regresses vs baseline
-crap:
-	@./tools/crap/run.sh --recompute
-
-## crap-baseline: Regenerate tools/crap/baseline.{json,html}
-crap-baseline:
-	@./tools/crap/run.sh --recompute --baseline
 
 ## dmg: Build styled DMG distribution package
 dmg:

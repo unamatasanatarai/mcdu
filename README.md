@@ -74,8 +74,8 @@ scripts also need `ncdu` and `tmux`.
 | `make build` | Universal release build into `build/mcdu.app` (arm64 + x86_64, minimum macOS 12.7.6) |
 | `make debug` / `make run` | Fast incremental debug build / build and launch |
 | `make test` | The native test suite (no window is ever shown) |
-| `make crap` | Quality gate: CRAP score ≤ 6 for every function |
-| `make crap-baseline` | Regenerate `tools/crap/baseline.{json,html}` |
+| `crap check` | Quality gate: CRAP score ≤ 6 for every function (the external `crap` tool; settings in `.crap.toml`) |
+| `crap baseline` | Accept the current scores as `.crap/baseline.json` |
 | `scripts/parity.sh [flags]` | Compare scan and import exports with ncdu's on the fixture tree |
 | `scripts/screen_parity.sh` | Compare rendered screens with the real ncdu's (ncdu runs off-screen in tmux) |
 | `swiftc -o /tmp/gen scripts/generate_icon.swift && /tmp/gen` | Redraw `Resources/AppIcon.png` (offscreen) |
