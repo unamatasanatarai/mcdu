@@ -27,6 +27,84 @@ enum ScannerTests {
         special(t)
         options(t)
         errors(t)
+        threads(t)
+    }
+
+    /// Every node as "path etype blocks size items err" in path order, so trees built in a
+    /// different child order compare equal.
+    static func flatten(_ root: Node) -> [String] {
+        var out: [String] = []
+        func visit(_ n: Node) {
+            out.append("\(n.path()) \(n.etype) \(n.blocks) \(n.size) \(n.items) \(n.err) \(n.sharedBlocks)")
+            n.children.forEach(visit)
+        }
+        visit(root)
+        return out.sorted()
+    }
+
+    static func threads(_ t: TestRunner) {
+        t("-t 1/2/4/8 give the same tree and totals, with one progress line per thread") {
+            try withTempDir { dir in
+                for i in 0..<12 {
+                    var d = try mkdir(dir, "d\(i)")
+                    for depth in 0..<4 {
+                        for f in 0..<5 { try write(d, "f\(f)", bytes: 100 * (i + depth + f + 1)) }
+                        d = try mkdir(d, "sub\(depth)")
+                    }
+                }
+                try write(dir, "shared", bytes: 9000)
+                link(dir.appendingPathComponent("shared").path, dir.appendingPathComponent("d0/hard").path)
+                let locked = try mkdir(dir, "locked")
+                chmod(locked.path, 0)
+                defer { chmod(locked.path, 0o755) }
+                var trees: [[String]] = []
+                for n in [1, 2, 4, 8] {
+                    var o = Options()
+                    o.threads = n
+                    let progress = ScanProgress()
+                    let root = try Scanner(options: o, progress: progress).scan(Scanner.resolve(dir.path))
+                    trees.append(flatten(root))
+                    try expectEqual(progress.snapshot.currentPaths.count, n)
+                    try expect(progress.snapshot.currentPaths.allSatisfy { $0 == nil })
+                    try expectEqual(root.items, 12 * (4 * 6 + 1) + 3)    // d_i + 4 levels × (5 files + 1 dir), + shared, hard, locked
+                }
+                try expect(trees.allSatisfy { $0 == trees[0] }, "trees differ")
+                try expect(trees[0].contains { $0.contains("/locked dir") && $0.hasSuffix(" true 0") })
+            }
+        }
+        t("a cancelled multi-threaded scan throws and leaves no worker behind") {
+            try withTempDir { dir in
+                for i in 0..<40 { try write(try mkdir(dir, "d\(i)"), "f", bytes: 10) }
+                var o = Options()
+                o.threads = 4
+                let progress = ScanProgress()
+                progress.cancel()
+                var thrown = false
+                do { _ = try Scanner(options: o, progress: progress).scan(Scanner.resolve(dir.path)) } catch {
+                    thrown = error as? ScanError == ScanError.cancelled
+                }
+                try expect(thrown)
+            }
+        }
+        t("ScanQueue: at most 16 wait, workers end when nothing is left, stop returns the rest") {
+            let item = { (n: String) in ScanQueue.Item(node: Node(name: n, etype: .dir), fd: -1, level: ExcludeRules([]).level(forRoot: "/"), path: n) }
+            let q = ScanQueue(item("root"))
+            try expectEqual(q.next()?.path, "root")
+            for i in 0..<15 { try expect(q.offer(item("\(i)"))) }
+            try expect(q.offer(item("15")))
+            try expect(!q.offer(item("16")))                        // full: scan it yourself
+            try expectEqual(q.next()?.path, "15")                    // a stack: last in, first out
+            q.finished()
+            q.finished()
+            let left = q.stop()
+            try expectEqual(left.count, 15)
+            try expect(q.next() == nil)
+            try expect(!q.offer(item("x")))
+            let empty = ScanQueue(item("r"))
+            _ = empty.next()
+            empty.finished()
+            try expect(empty.next() == nil)                          // nothing queued, nobody busy
+        }
     }
 
     static func basics(_ t: TestRunner) {

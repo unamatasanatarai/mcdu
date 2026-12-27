@@ -281,8 +281,9 @@ enum OptionTable {
     }
 
     static func threads(_ value: String, _ env: OptionEnvironment) throws -> Int {
-        guard let n = Int(value), n >= 0 else { throw OptionError(message: "Invalid number of threads: \(value).") }
-        return n == 0 ? max(1, env.cpuCount) : n
+        // ncdu parses a u8: 0–255, where 0 means one thread per CPU.
+        guard let n = UInt8(value) else { throw OptionError(message: "Invalid number of --threads: \(value).") }
+        return n == 0 ? max(1, env.cpuCount) : Int(n)
     }
 
     /// Patterns from an exclude file: one per line, empty lines ignored.

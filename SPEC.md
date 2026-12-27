@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.11** (2026-12-27)
+- Spec version: **1.12** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -237,8 +237,12 @@ closes, or a refresh keeps its old data).
 
 **Threads (`-t N`, `0` = CPU count, default 1):** N workers share a bounded stack of 16 pending
 directories. A worker pushes a newly found subdirectory to the shared stack when there's room,
-otherwise keeps it on its own local stack. Children are appended under a per-dir lock, so child
-*order* may differ from readdir order when N > 1 (ncdu behaves the same).
+otherwise scans it itself (depth first). A queued directory carries its open file descriptor,
+so it isn't looked up again by path. Each directory is read by exactly one worker, which alone
+appends to its children, so the tree needs no lock; child *order* may differ from readdir order
+when N > 1 (ncdu behaves the same), totals never do. The progress shows one line per worker
+(`(waiting)` when idle). Cancelling stops every worker at its next entry and closes the queued
+descriptors. N is ncdu's u8 (0–255); `0` means one worker per CPU.
 
 **macOS specifics:** firmlinks and directory hard links are not detected (same as ncdu 2: they are
 scanned and counted again). Paths that need Full Disk Access fail with `EPERM` and get the `!`
@@ -343,7 +347,7 @@ Errors: `Unrecognized option '<opt>'.`, `Multiple directories given, see mcdu -h
 `The -o flag can only be given once.`, `The -f flag can only be given once.`,
 `Unknown --sort option: <v>.` (likewise `Unknown --graph-style option: <v>.`,
 `Unknown --shared-column option: <v>.`, `Unknown --color option: <v>.`),
-`Invalid number of threads: <v>.`, `Option '<opt>' requires an argument.`,
+`Invalid number of --threads: <v>.` (the value must fit ncdu's u8: 0–255), `Option '<opt>' requires an argument.`,
 `Option '<opt>' does not take an argument.` (for `--flag=value`), and for `-X`:
 `Error reading excludes from <file>: <reason>.` Options valid only on the command line (`-h -v -f -o`) are
 `Unrecognized option` in a config file. If `-h`/`-v` appears, parsing stops there and the action
@@ -1184,6 +1188,11 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.12 — 2026-12-27:** S11: §5 threads detail (queued directories keep their descriptor,
+  no tree lock needed, per-worker progress lines, cancellation); §4 the `-t` error is ncdu's
+  `Invalid number of --threads: <v>.` with ncdu's 0–255 range. Checked: `-t 1/2/4/0` give
+  ncdu's exact totals on the fixture (parity.sh), `/usr/share` and `/opt/local`.
+  `~/Library` was not scanned because macOS privacy prompts would open windows.
 - **1.11 — 2026-12-27:** S10: §12.1 a shell launch without a folder scans `.`, Finder launches
   are detected by the launchd parent and get the panel and alerts; §12.2 font size applies to
   all windows, only the first window autosaves its frame; §12.5 click/scroll details; §12.6

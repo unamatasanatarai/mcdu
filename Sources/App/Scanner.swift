@@ -116,6 +116,8 @@ final class Scanner {
     let options: Options
     let rules: ExcludeRules
     let progress: ScanProgress
+    /// Directories waiting for a worker while a multi-threaded scan runs.
+    private var queue: ScanQueue?
 
     init(options: Options, progress: ScanProgress = ScanProgress()) {
         self.options = options
@@ -138,11 +140,38 @@ final class Scanner {
         let fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard fd >= 0 else { throw Self.openError(errno) }
         let root = EntryStat(st).node(named: path, extended: options.extended)
-        try scanDirectory(root, fd: fd, level: rules.level(forRoot: path), path: path)
+        let item = ScanQueue.Item(node: root, fd: fd, level: rules.level(forRoot: path), path: path)
+        if options.threads > 1 {
+            try scanParallel(item, threads: options.threads)
+        } else {
+            try scanDirectory(root, fd: fd, level: item.level, path: path, thread: 0)
+        }
         progress.setCurrent(nil)
         progress.setFinalizing()
         Totals.recompute(root)
         return root
+    }
+
+    /// -t N: N workers take directories from a shared queue until none are left (SPEC.md §5).
+    private func scanParallel(_ root: ScanQueue.Item, threads: Int) throws {
+        let queue = ScanQueue(root)
+        self.queue = queue
+        defer { self.queue = nil }
+        progress.setCurrent(nil, thread: threads - 1)           // one "(waiting)" line per thread
+        DispatchQueue.concurrentPerform(iterations: threads) { work(queue, thread: $0) }
+        if progress.isCancelled { throw ScanError.cancelled }
+    }
+
+    private func work(_ queue: ScanQueue, thread: Int) {
+        while let item = queue.next() {
+            do {
+                try scanDirectory(item.node, fd: item.fd, level: item.level, path: item.path, thread: thread)
+            } catch {
+                queue.stop().forEach { close($0.fd) }                // cancelled: drop what's left
+            }
+            progress.setCurrent(nil, thread: thread)
+            queue.finished()
+        }
     }
 
     static func openError(_ code: Int32) -> ScanError {
@@ -158,14 +187,14 @@ final class Scanner {
     }
 
     /// Reads `fd` (owned and closed here) and adds every entry to `dir`, depth first.
-    private func scanDirectory(_ dir: Node, fd: Int32, level: ExcludeLevel, path: String) throws {
+    private func scanDirectory(_ dir: Node, fd: Int32, level: ExcludeLevel, path: String, thread: Int) throws {
         guard let dirp = fdopendir(fd) else {
             close(fd)
             return markReadError(dir, path)
         }
         defer { closedir(dirp) }
-        progress.setCurrent(path)
-        let parent = DirContext(node: dir, fd: dirfd(dirp), level: level, path: path)
+        progress.setCurrent(path, thread: thread)
+        let parent = DirContext(node: dir, fd: dirfd(dirp), level: level, path: path, thread: thread)
         while let name = try nextName(dirp, dir, path) {
             try scanEntry(name, in: parent)
         }
@@ -211,6 +240,7 @@ final class Scanner {
         let fd: Int32
         let level: ExcludeLevel
         let path: String
+        let thread: Int
     }
 
     /// What one directory entry turns into.
@@ -283,7 +313,10 @@ final class Scanner {
             return addSpecial(name, .pattern, to: parent)
         }
         addEntry(child, st, parent)
-        try scanDirectory(child, fd: fd, level: rules.enter(name, from: parent.level), path: path)
+        let level = rules.enter(name, from: parent.level)
+        // With threads, an idle worker may take the directory; otherwise scan it here.
+        if queue?.offer(ScanQueue.Item(node: child, fd: fd, level: level, path: path)) == true { return }
+        try scanDirectory(child, fd: fd, level: level, path: path, thread: parent.thread)
     }
 
     static func join(_ dir: String, _ name: String) -> String {
@@ -309,5 +342,69 @@ final class Scanner {
         parent.node.add(node)
         let bytes = st.blocks.multipliedReportingOverflow(by: 512).partialValue
         progress.count(bytes: st.etype == .link ? bytes / UInt64(max(1, st.nlink)) : bytes)
+    }
+}
+
+/// The shared stack of directories waiting for a scan worker (`-t`). At most 16 wait; a worker
+/// that finds it full scans the directory itself. Each directory is read by exactly one worker,
+/// which alone appends to its children, so the tree itself needs no lock.
+final class ScanQueue {
+    struct Item {
+        let node: Node
+        /// The open directory, closed by whoever scans it.
+        let fd: Int32
+        let level: ExcludeLevel
+        let path: String
+    }
+
+    static let capacity = 16
+
+    private let condition = NSCondition()
+    private var items: [Item]
+    /// Workers scanning an item; while any are, more items may arrive.
+    private var busy = 0
+    private var stopped = false
+
+    init(_ root: Item) {
+        items = [root]
+    }
+
+    /// Hands a directory to an idle worker when there's room; false means scan it yourself.
+    func offer(_ item: Item) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        guard !stopped && items.count < Self.capacity else { return false }
+        items.append(item)
+        condition.signal()
+        return true
+    }
+
+    /// The next directory, waiting while other workers may still add some; nil when all are done.
+    func next() -> Item? {
+        condition.lock()
+        defer { condition.unlock() }
+        while items.isEmpty && busy > 0 && !stopped { condition.wait() }
+        guard !stopped, let item = items.popLast() else { return nil }
+        busy += 1
+        return item
+    }
+
+    /// The worker has finished its item; the last one out wakes everybody to end.
+    func finished() {
+        condition.lock()
+        busy -= 1
+        if busy == 0 && items.isEmpty { condition.broadcast() }
+        condition.unlock()
+    }
+
+    /// Ends the scan (cancelled) and returns the items nobody will scan.
+    func stop() -> [Item] {
+        condition.lock()
+        defer { condition.unlock() }
+        stopped = true
+        let left = items
+        items = []
+        condition.broadcast()
+        return left
     }
 }
