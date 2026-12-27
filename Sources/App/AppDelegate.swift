@@ -4,24 +4,14 @@ import os
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let logger = Logger(subsystem: AppConfig.bundleIdentifier, category: "Application")
 
-    private var statusBarController: StatusBarController?
-
-    // Lazy window initialization: backing store and view hierarchy are allocated only on demand,
-    // saving ~16MB of resident memory during routine background/status bar operation.
+    // Created on first use so tests can build a delegate without allocating a window.
     private lazy var window: NSWindow = createWindow()
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        setupMainMenu()
-
-        let sbController = StatusBarController()
-        sbController.onOpenWindow = { [weak self] in
-            self?.showWindow()
-        }
-        sbController.refreshMenu()
-        self.statusBarController = sbController
-
-        Self.logger.info("\(AppConfig.appName, privacy: .public) started successfully.")
+        NSApp.mainMenu = Self.makeMainMenu(target: self)
+        showWindow()
+        Self.logger.info("\(AppConfig.appName, privacy: .public) started.")
     }
 
     public func showWindow() {
@@ -29,55 +19,44 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func setupMainMenu() {
+    static func makeMainMenu(target: AnyObject) -> NSMenu {
         let mainMenu = NSMenu()
-
-        // Application Menu
-        let appMenuItem = NSMenuItem(title: AppConfig.appName, action: nil, keyEquivalent: "")
-        mainMenu.addItem(appMenuItem)
-
-        let appMenu = NSMenu(title: AppConfig.appName)
-        let aboutItem = NSMenuItem(title: "About \(AppConfig.appName)", action: #selector(showAboutPanel(_:)), keyEquivalent: "")
-        aboutItem.target = self
-        appMenu.addItem(aboutItem)
-        appMenu.addItem(NSMenuItem.separator())
-
-        let hideItem = NSMenuItem(title: "Hide \(AppConfig.appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(hideItem)
-
-        let hideOthersItem = NSMenuItem(title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
-        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
-        appMenu.addItem(hideOthersItem)
-
-        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
-        appMenu.addItem(NSMenuItem.separator())
-
-        let quitItem = NSMenuItem(title: "Quit \(AppConfig.appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appMenu.addItem(quitItem)
-        appMenuItem.submenu = appMenu
-
-        // Window Menu
-        let windowMenuItem = NSMenuItem()
-        mainMenu.addItem(windowMenuItem)
-
-        let windowMenu = NSMenu(title: "Window")
-        let openWindowItem = NSMenuItem(title: "Open Window", action: #selector(openWindowFromMenu), keyEquivalent: "o")
-        openWindowItem.target = self
-        windowMenu.addItem(openWindowItem)
-        windowMenu.addItem(NSMenuItem.separator())
-
-        let closeItem = NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        windowMenu.addItem(closeItem)
-        let minimizeItem = NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(minimizeItem)
-        windowMenuItem.submenu = windowMenu
-
-        NSApp.mainMenu = mainMenu
+        mainMenu.addItem(submenuItem(makeAppMenu(target: target)))
+        let windowMenu = makeWindowMenu()
+        mainMenu.addItem(submenuItem(windowMenu))
         NSApp.windowsMenu = windowMenu
+        return mainMenu
     }
 
-    @objc private func openWindowFromMenu() {
-        showWindow()
+    private static func submenuItem(_ menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+
+    static func makeAppMenu(target: AnyObject) -> NSMenu {
+        let name = AppConfig.appName
+        let menu = NSMenu(title: name)
+        let about = NSMenuItem(title: "About \(name)", action: #selector(showAboutPanel(_:)), keyEquivalent: "")
+        about.target = target
+        menu.addItem(about)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Hide \(name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        let hideOthers = NSMenuItem(title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(hideOthers)
+        menu.addItem(NSMenuItem(title: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: ""))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        return menu
+    }
+
+    static func makeWindowMenu() -> NSMenu {
+        let menu = NSMenu(title: "Window")
+        menu.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        menu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        menu.addItem(NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
+        return menu
     }
 
     static func aboutCreditsAttributedString(urlString: String = AppConfig.repositoryURL) -> NSAttributedString {
@@ -85,10 +64,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         paragraphStyle.alignment = .center
         let credits = NSMutableAttributedString(
             string: urlString,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
-                .paragraphStyle: paragraphStyle
-            ]
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .paragraphStyle: paragraphStyle]
         )
         if let url = URL(string: urlString) {
             credits.addAttribute(.link, value: url, range: NSRange(location: 0, length: credits.length))
@@ -96,69 +72,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         return credits
     }
 
-    @objc private func showAboutPanel(_ sender: Any?) {
+    @objc func showAboutPanel(_ sender: Any?) {
         NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.aboutCreditsAttributedString()])
     }
 
-    private func createWindow() -> NSWindow {
+    /// Builds the main window without showing it (S6/S10 replace its content with the grid view).
+    func createWindow() -> NSWindow {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 480),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
-            defer: false
+            defer: true
         )
-        win.center()
-        win.title = AppConfig.appName
+        win.title = AppConfig.displayName
         win.isReleasedWhenClosed = false
-
-        let container = NSStackView()
-        container.orientation = .vertical
-        container.alignment = .centerX
-        container.distribution = .gravityAreas
-        container.spacing = 14
-        container.edgeInsets = NSEdgeInsets(top: 36, left: 32, bottom: 36, right: 32)
-
-        let iconImage = NSImage(named: "AppIcon") ?? NSApp.applicationIconImage
-        if let iconImage = iconImage {
-            let iconView = NSImageView(image: iconImage)
-            iconView.imageScaling = .scaleProportionallyUpOrDown
-            iconView.translatesAutoresizingMaskIntoConstraints = false
-            iconView.widthAnchor.constraint(equalToConstant: 80).isActive = true
-            iconView.heightAnchor.constraint(equalToConstant: 80).isActive = true
-            container.addArrangedSubview(iconView)
-        }
-
-        let titleLabel = NSTextField(labelWithString: AppConfig.appName)
-        titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .bold)
-        titleLabel.alignment = .center
-        container.addArrangedSubview(titleLabel)
-
-        let versionLabel = NSTextField(labelWithString: "Version \(AppConfig.version) (Build \(AppConfig.buildNumber))")
-        versionLabel.font = NSFont.systemFont(ofSize: 13, weight: .regular)
-        versionLabel.textColor = .secondaryLabelColor
-        versionLabel.alignment = .center
-        container.addArrangedSubview(versionLabel)
-
-        let statusLabel = NSTextField(labelWithString: "Your macOS application is running.")
-        statusLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        statusLabel.textColor = .labelColor
-        statusLabel.alignment = .center
-        container.addArrangedSubview(statusLabel)
-
-        let quitButton = NSButton(title: "Quit \(AppConfig.appName)", target: NSApp, action: #selector(NSApplication.terminate(_:)))
-        quitButton.bezelStyle = .rounded
-        container.addArrangedSubview(quitButton)
-
-        win.contentView = container
+        win.center()
         return win
     }
 
-    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showWindow()
-        return true
-    }
-
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        return false
+        true
     }
 }

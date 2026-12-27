@@ -4,7 +4,8 @@
 APP_NAME  ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$APP_NAME"')
 APP_DISPLAY_NAME ?= $(shell bash -c 'source ./scripts/config.sh && echo "$${APP_DISPLAY_NAME:-$$APP_NAME}"')
 BUNDLE_ID ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$BUNDLE_ID"')
-APP_BUNDLE := build/$(APP_DISPLAY_NAME).app
+APP_BUNDLE := build/$(APP_NAME).app
+RELEASE_ARCHS ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$RELEASE_ARCHS"')
 
 ## help: Display this help message
 help:
@@ -13,9 +14,11 @@ help:
 	@echo "Targets:"
 	@awk '/^##/ { printf "  \033[36m%-20s\033[0m %s\n", substr($$2, 1, length($$2)-1), substr($$0, index($$0, $$3)) }' $(MAKEFILE_LIST)
 
-## build: Compile application bundle (.app), incrementing BUILD_NUMBER
+## build: Compile universal application bundle (.app), incrementing BUILD_NUMBER, and verify both slices
 build:
-	@./scripts/build.sh
+	@ARCHS="$(RELEASE_ARCHS)" ./scripts/build.sh
+	@info="$$(lipo -info "$(APP_BUNDLE)/Contents/MacOS/$(APP_NAME)")"; echo "$$info"; \
+		for a in $(RELEASE_ARCHS); do case "$$info" in *"$$a"*) ;; *) echo "Error: missing $$a slice" >&2; exit 1;; esac; done
 
 ## debug: Fast single-architecture debug build (-Onone)
 debug:

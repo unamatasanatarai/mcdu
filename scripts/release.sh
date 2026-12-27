@@ -430,7 +430,7 @@ info "Building release DMG..."
     die "Expected DMG artifact was not created: ${dmg_path}"
 
 built_version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
-    "${build_dir}/${app_display_name}.app/Contents/Info.plist")"
+    "${build_dir}/${APP_NAME}.app/Contents/Info.plist")"
 [[ "$built_version" == "$version" ]] ||
     die "Built app reports version ${built_version}, expected ${version}."
 

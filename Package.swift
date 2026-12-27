@@ -2,26 +2,26 @@
 import PackageDescription
 
 let package = Package(
-    name: "ncdx",
+    name: "mcdu",
     platforms: [
         .macOS(.v12)
     ],
     products: [
         .executable(
-            name: "ncdx",
-            targets: ["ncdx"]
+            name: "mcdu",
+            targets: ["mcdu"]
         )
     ],
     dependencies: [],
     targets: [
         .executableTarget(
-            name: "ncdx",
+            name: "mcdu",
             dependencies: [],
             path: "Sources/App"
         ),
         .testTarget(
             name: "AppTests",
-            dependencies: ["ncdx"],
+            dependencies: ["mcdu"],
             path: "Tests/AppTests"
         )
     ]

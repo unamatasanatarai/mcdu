@@ -25,7 +25,10 @@ while IFS= read -r file; do
     grep -q "@main" "$file" 2>/dev/null || sources+=("$file")
 done < <(find Sources/App -type f -name "*.swift" | sort)
 
-tests=("Tests/AppTests/AppTests.swift" "Tests/AppTests/TestMain.swift")
+tests=()
+while IFS= read -r file; do
+    tests+=("$file")
+done < <(find Tests/AppTests -type f -name "*.swift" | sort)
 
 printf '%s\n' "==> Compiling instrumented test suite..."
 swiftc -Onone -sdk "$sdk_path" -module-name RunSwiftTests \

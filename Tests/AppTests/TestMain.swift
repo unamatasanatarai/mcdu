@@ -3,41 +3,29 @@ import Cocoa
 @main
 struct TestMain {
     static func main() {
-        // Initialize NSApplication for AppKit UI components
-        _ = NSApplication.shared
-
-        print("==================================================")
-        print("         Running Swift Native Test Suite          ")
-        print("==================================================")
-
+        _ = NSApplication.shared // AppKit objects need an application instance; nothing is shown.
         var passed = 0
         var failed = 0
-        let totalStart = CFAbsoluteTimeGetCurrent()
-
-        let runTest: (String, () throws -> Void) -> Void = { name, block in
-            let start = CFAbsoluteTimeGetCurrent()
+        let start = CFAbsoluteTimeGetCurrent()
+        let runTest: TestRunner = { name, block in
             do {
                 try block()
-                let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
-                print(String(format: "  ✔ PASS: %@ (%.2fms)", name, elapsedMs))
                 passed += 1
             } catch {
                 print("  ❌ FAIL: \(name) - \(error)")
                 failed += 1
             }
         }
-
-        print("\n--- Application Configuration & State Suite ---")
-        AppTests.run(testRunner: runTest)
-
-        let totalElapsedMs = (CFAbsoluteTimeGetCurrent() - totalStart) * 1000.0
-
-        print("\n--------------------------------------------------")
-        print(String(format: "  Summary: %d Passed | %d Failed (Total: %.2fms)", passed, failed, totalElapsedMs))
-        print("==================================================")
-
-        if failed > 0 {
-            exit(1)
+        for (name, suite) in suites {
+            print("--- \(name)")
+            suite(runTest)
         }
+        let ms = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        print(String(format: "Summary: %d passed | %d failed (%.0f ms)", passed, failed, ms))
+        if failed > 0 { exit(1) }
     }
+
+    static let suites: [(String, (TestRunner) -> Void)] = [
+        ("App", AppTests.run),
+    ]
 }

@@ -32,13 +32,14 @@ build_dir="build"
 app_name="${APP_NAME}"
 app_display_name="${APP_DISPLAY_NAME:-$app_name}"
 bundle_id="${BUNDLE_ID}"
-app_dir="${build_dir}/${app_display_name}.app"
+app_dir="${build_dir}/${app_name}.app"
 contents_dir="${app_dir}/Contents"
 macos_dir="${contents_dir}/MacOS"
 resources_dir="${contents_dir}/Resources"
 
-if [[ "$app_name" != "$app_display_name" && -d "${build_dir}/${app_name}.app" ]]; then
-    rm -rf "${build_dir}/${app_name}.app"
+# The bundle is named after APP_NAME; remove a stale bundle named after the display name.
+if [[ "$app_name" != "$app_display_name" && -d "${build_dir}/${app_display_name}.app" ]]; then
+    rm -rf "${build_dir}/${app_display_name}.app"
 fi
 
 mkdir -p "$macos_dir" "$resources_dir"
@@ -131,7 +132,7 @@ lproj_dir="${resources_dir}/en.lproj"
 mkdir -p "$lproj_dir"
 cat <<EOF >"${lproj_dir}/InfoPlist.strings"
 "CFBundleDisplayName" = "${app_display_name}";
-"CFBundleName" = "${app_display_name}";
+"CFBundleName" = "${app_name}";
 EOF
 cat <<EOF >"${contents_dir}/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -143,7 +144,7 @@ cat <<EOF >"${contents_dir}/Info.plist"
     <key>CFBundleIdentifier</key>
     <string>${bundle_id_xml}</string>
     <key>CFBundleName</key>
-    <string>${app_display_name_xml}</string>
+    <string>${app_name_xml}</string>
     <key>CFBundleDisplayName</key>
     <string>${app_display_name_xml}</string>
     <key>CFBundleDevelopmentRegion</key>
@@ -288,7 +289,7 @@ tell application "Finder"
         if exists file ".background:background.tiff" then
             set background picture of theViewOptions to file ".background:background.tiff"
         end if
-        set position of item "${app_display_name}.app" of container window to {180, 200}
+        set position of item "${app_name}.app" of container window to {180, 200}
         set position of item "Applications" of container window to {480, 200}
         update without registering applications
         delay 1

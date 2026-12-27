@@ -26,10 +26,10 @@ while IFS= read -r file; do
 done < <(find Sources/App -type f -name "*.swift" | sort)
 
 # Collect test sources
-tests=(
-    "Tests/AppTests/AppTests.swift"
-    "Tests/AppTests/TestMain.swift"
-)
+tests=()
+while IFS= read -r file; do
+    tests+=("$file")
+done < <(find Tests/AppTests -type f -name "*.swift" | sort)
 
 if [[ ${#tests[@]} -eq 0 ]]; then
     printf '%s\n' "Error: No test files found under Tests" >&2

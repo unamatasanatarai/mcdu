@@ -4,9 +4,9 @@
 # These variables configure your application name, bundle ID, and build options.
 # Run `make setup` to set the app name and bundle ID, or modify this file directly.
 
-export APP_NAME="${APP_NAME:-ncdx}"
-export APP_DISPLAY_NAME="${APP_DISPLAY_NAME:-ncdx}"
-export BUNDLE_ID="${BUNDLE_ID:-com.unamatasanatarai.ncdx}"
+export APP_NAME="${APP_NAME:-mcdu}"
+export APP_DISPLAY_NAME="${APP_DISPLAY_NAME:-MacOS disk usage}"
+export BUNDLE_ID="${BUNDLE_ID:-com.unamatasanatarai.mcdu}"
 export APP_MODE="${APP_MODE:-dock}"
 export MIN_MACOS_VERSION="${MIN_MACOS_VERSION:-12.0}"
 export ARCHS="${ARCHS:-host}"                         # Target architectures for dev ('host' compiles only current arch; or 'arm64 x86_64')
