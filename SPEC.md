@@ -68,6 +68,8 @@ line), then write the code. A behaviour that isn't in this spec is a bug, in the
   - `crap check` (the external `crap` tool, configured by `.crap.toml`, baseline
     `.crap/baseline.json`): coverage + CRAP gate. **Every function must have CRAP ≤ 6**, so keep
     functions small and well tested.
+  - Releases are made with the external `ggrel` tool, configured by the `.release.sh` hook
+    (tests, `make dmg`, the DMG as the release asset). There is no `make release`.
 - **Tests never open on-screen windows or Finder windows** and never call `makeKeyAndOrderFront`,
   `NSApp.run` or `NSWorkspace.open`. All logic is pure and testable without a window (§13).
 - **KISS:** no extra abstraction layers, protocols-for-testing or config systems beyond what this
@@ -1190,6 +1192,11 @@ from `make crap` to the external `crap check` (§2). **Done when:** the bundle's
 is the new icon, the DMG icon step works offscreen, `crap check` passes against
 `.crap/baseline.json`.
 
+### S17 — Releases through ggrel
+`make release` and `scripts/release.sh` are removed; releases go through the external `ggrel`
+tool and its `.release.sh` hook (§2). **Done when:** `make help` lists no `release` target and
+`make test` still passes.
+
 ### S12 — Release packaging
 `make dmg` produces a universal, signed DMG. README rewritten for mcdu. The §13.3 parity run is
 recorded in README. `VERSION` = `1.0.0`. **Done when:** all gates pass and the DMG installs and
@@ -1256,6 +1263,8 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.18 — 2026-12-27:** S17 (owner request): `make release` and `scripts/release.sh` removed;
+  releases use the external `ggrel` tool with the `.release.sh` hook (§2).
 - **1.17 — 2026-12-27:** S16 (owner request): the icon redesigned to be minimal (§12.8) and used
   for the DMG file as well as its volume; `make crap`/`make crap-baseline` and `tools/crap/`'s
   scorer removed in favour of the external `crap` tool (`crap check`, `crap baseline`,
