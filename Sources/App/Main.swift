@@ -6,6 +6,28 @@ struct AppMain {
     private static var appDelegate: AppDelegate?
 
     static func main() {
+        let invocation: Invocation
+        do {
+            invocation = try OptionParser.parse(argv: Array(CommandLine.arguments.dropFirst()), environment: .live)
+        } catch {
+            Headless.writeAll("\(error)\n", to: STDERR_FILENO)
+            exit(1)
+        }
+        switch invocation.action {
+        case .help: exitPrinting(HelpText.usage)
+        case .version: exitPrinting(HelpText.version())
+        case .run: break
+        }
+        if invocation.exportFile != nil { exit(Headless.run(invocation)) }
+        startApplication()
+    }
+
+    private static func exitPrinting(_ text: String) -> Never {
+        Headless.writeAll(text, to: STDOUT_FILENO)
+        exit(0)
+    }
+
+    private static func startApplication() {
         ProcessInfo.processInfo.processName = AppConfig.appName
         let app = NSApplication.shared
         autoreleasepool {

@@ -8,6 +8,7 @@ struct TestMain {
         var failed = 0
         let start = CFAbsoluteTimeGetCurrent()
         let runTest: TestRunner = { name, block in
+            let testStart = CFAbsoluteTimeGetCurrent()
             do {
                 try block()
                 passed += 1
@@ -15,6 +16,8 @@ struct TestMain {
                 print("  ❌ FAIL: \(name) - \(error)")
                 failed += 1
             }
+            let seconds = CFAbsoluteTimeGetCurrent() - testStart
+            if seconds > 1 { print(String(format: "  🐢 SLOW: %@ (%.1f s)", name, seconds)) }
         }
         for (name, suite) in suites {
             print("--- \(name)")
@@ -31,5 +34,8 @@ struct TestMain {
         ("Options", OptionsTests.run),
         ("Model", ModelTests.run),
         ("Exclude", ExcludeTests.run),
+        ("Scanner", ScannerTests.run),
+        ("JSONExport", JSONExportTests.run),
+        ("Headless", HeadlessTests.run),
     ]
 }

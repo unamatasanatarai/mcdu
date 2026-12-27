@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.3** (2026-12-27)
+- Spec version: **1.4** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -94,6 +94,7 @@ Sources/App/
   Exclude.swift         exclude-pattern parsing and matching (§6)
   Scanner.swift         filesystem walk (single- and multi-threaded), progress counters, cancel
   JSONExport.swift      model → ncdu JSON writer
+  Headless.swift        `-o` without GUI: scan/import → export, console progress (§12.1 step 3)
   JSONImport.swift      streaming ncdu JSON reader → model
   Screen.swift          Screen grid, Cell, Style, Box/tab helpers, Theme palettes
   Browser.swift         BrowserState: listing, sorting, cursor, views; renderBrowser()
@@ -106,6 +107,7 @@ Tests/AppTests/
   TestSupport.swift     expect(), fixtures (temp dir trees), in-memory tree builders
   <Area>Tests.swift     one file per source file above
 scripts/make_fixture.sh deterministic on-disk fixture tree for parity checks (§13.3)
+scripts/parity.sh       runs the §13.3 diff: `scripts/parity.sh [scan flags]`, exit 0 = identical
 ```
 
 Threading: the scanner and deleter run on a background `Thread`. They report progress through
@@ -783,11 +785,14 @@ reload the listing. On abort or error, keep the old subtree.
 
 1. Run `setlocale(LC_CTYPE, "UTF-8")`, then parse options (config + argv).
 2. `-h` / `-v` → print and exit (no NSApplication).
-3. **Headless export:** if `-o` is given → scan the directory (or import with `-f`) → write the
-   JSON → exit 0. Nothing touches `NSApplication`, so no Dock icon appears. Feedback on stderr:
+3. **Headless export:** if `-o` is given → open/truncate the export file first (an error there
+   is reported before any scanning: `Error opening export file: <reason>.`) → scan the directory
+   (or import with `-f`) → write the JSON → exit 0. Any error → message + newline on stderr,
+   exit 1. Nothing touches `NSApplication`, so no Dock icon appears. Feedback on stderr:
    `-0` silent. `-1` (the default when exporting to a file on a TTY) rewrites, every refresh
    interval, a progress line `<files> files / <size>` plus one `  #<n>: <path shortened to 73>`
-   line per thread, using ANSI line erase when stderr is a TTY. `-0` is the default for
+   line per thread (`(waiting)` for an idle thread), using ANSI line erase (`ESC[1F ESC[2K` per
+   previous line) when stderr is a TTY. `-0` is the default for
    `-o -` or a non-TTY stdout.
 4. Otherwise start the GUI: `NSApplication`, activation policy `.regular`, open a window for the
    positional dir, for `-f` (import), or — when neither was given and the app was launched from
@@ -908,6 +913,8 @@ ncdu  -0 -o /tmp/a.json DIR   &&  build/mcdu.app/Contents/MacOS/mcdu -0 -o /tmp/
 jq -S 'walk(if type=="array" then (if (.[0]|type)=="object" and (.[0]|has("name")) then [.[0]] + (.[1:]|sort_by(if type=="array" then .[0].name else .name end)) else . end) else . end) | .[2]={}' /tmp/a.json > /tmp/a.n
 (same for b) ; diff /tmp/a.n /tmp/b.n   # must be empty
 ```
+`scripts/parity.sh [flags]` does all of this in a temp dir (normalizing with `python3`, so `jq`
+is not needed) and cleans up after itself.
 Repeat with `-e`, `-x`, `--exclude-caches`, `--exclude '*.bin'` and `-L`. Visual parity: run
 `ncdu DIR` in Terminal next to the mcdu window at the same rows×cols. Every screen must match
 character for character (colours per §9.4).
@@ -1047,3 +1054,5 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   option values, and -X file errors (pinned during S2).
 - **1.3 — 2026-12-27:** §4.1/§4.2: item counts are UInt64 (saturating); a separate
   `latestMtime` holds the subtree's latest mtime so `ext` keeps own values (S3).
+- **1.4 — 2026-12-27:** §3: `Headless.swift` and `scripts/parity.sh`; §12.1: the export file is
+  opened before scanning, error/exit rules and the progress-line erase sequence (S4).
