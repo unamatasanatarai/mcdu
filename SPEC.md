@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.16** (2026-12-27)
+- Spec version: **1.17** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -65,8 +65,9 @@ line), then write the code. A behaviour that isn't in this spec is a bug, in the
     `lipo -info`.
   - `make debug` / `make run`: incremental single-architecture debug build.
   - `make test`: custom test runner (`Tests/AppTests/TestMain.swift`).
-  - `make crap`: coverage + CRAP gate. **Every function must have CRAP ≤ 6**, so keep functions
-    small and well tested.
+  - `crap check` (the external `crap` tool, configured by `.crap.toml`, baseline
+    `.crap/baseline.json`): coverage + CRAP gate. **Every function must have CRAP ≤ 6**, so keep
+    functions small and well tested.
 - **Tests never open on-screen windows or Finder windows** and never call `makeKeyAndOrderFront`,
   `NSApp.run` or `NSWorkspace.open`. All logic is pure and testable without a window (§13).
 - **KISS:** no extra abstraction layers, protocols-for-testing or config systems beyond what this
@@ -966,10 +967,13 @@ style (filled with spaces):
 ### 12.8 App icon
 
 `Resources/AppIcon.png` (1024×1024) is drawn by `scripts/generate_icon.swift` with Core
-Graphics, offscreen. It's a Total Commander window in a macOS rounded square: a silver frame, a
-blue title bar reading `mcdu`, two navy panels of cyan and yellow file rows with ncdu `#` usage
-bars and a cyan cursor bar, and a grey function-key bar. The build turns it into
-`AppIcon.icns`.
+Graphics, offscreen. It's deliberately minimal: a navy rounded square (Apple's 824-on-1024 grid,
+top-to-bottom gradient, soft shadow) holding a Commander panel, drawn as a cyan double-line frame,
+with four left-aligned usage bars of falling length (100%, 68%, 44%, 24%). The top bar is solid
+cyan like the cursor row; the others are cyan at 55% opacity. No text, so it reads at 16 px.
+The build turns it into `AppIcon.icns` (app bundle, `CFBundleIconFile`). `make dmg` uses the
+same `.icns` as the mounted volume's icon (`.VolumeIcon.icns`) and sets it as the `.dmg` file's
+own Finder icon (`NSWorkspace.setIcon`, offscreen).
 
 ### 12.6 Menus
 
@@ -1077,7 +1081,7 @@ character for character (colours per §9.4).
 
 ### 13.4 Gates per step
 
-`make test` green → `make crap` green (no function > 6) → `make build` succeeds →
+`make test` green → `crap check` green (no function > 6) → `make build` succeeds →
 `lipo -info build/mcdu.app/Contents/MacOS/mcdu` reports **x86_64 arm64** → `plutil -p
 build/mcdu.app/Contents/Info.plist` shows the §1 values → the parity check (from S4 on) → commit.
 
@@ -1180,6 +1184,12 @@ cover each box's targets, inside-but-empty and outside clicks at 80×24 with the
 `Free: <free>` on the disk line, with the shorter fallback (§12.7). **Done when:** tests cover the
 full line at 100 columns, the fallback at 80, and neither at 60.
 
+### S16 — Minimal icon, DMG icon, external CRAP tool
+The minimal icon (§12.8), used for the app and the DMG (volume and file); the CRAP gate moves
+from `make crap` to the external `crap check` (§2). **Done when:** the bundle's `AppIcon.icns`
+is the new icon, the DMG icon step works offscreen, `crap check` passes against
+`.crap/baseline.json`.
+
 ### S12 — Release packaging
 `make dmg` produces a universal, signed DMG. README rewritten for mcdu. The §13.3 parity run is
 recorded in README. `VERSION` = `1.0.0`. **Done when:** all gates pass and the DMG installs and
@@ -1246,6 +1256,10 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.17 — 2026-12-27:** S16 (owner request): the icon redesigned to be minimal (§12.8) and used
+  for the DMG file as well as its volume; `make crap`/`make crap-baseline` and `tools/crap/`'s
+  scorer removed in favour of the external `crap` tool (`crap check`, `crap baseline`,
+  `.crap.toml` with threshold 6).
 - **1.16 — 2026-12-27:** S15 (owner request): free space on the disk line, with a shorter
   `Used … Free …` fallback for narrow windows (§12.7).
 - **1.15 — 2026-12-27:** S14 (owner request): mouse clicks on the boxes: buttons, `y`/`N`, tabs,

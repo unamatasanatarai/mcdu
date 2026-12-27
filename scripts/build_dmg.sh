@@ -327,6 +327,13 @@ mount_point=""
 
 hdiutil convert "$rw_dmg" -format UDZO -imagekey zlib-level=9 -ov -o "$dmg_path" >/dev/null
 
+# The .dmg file's own Finder icon (the mounted volume uses .VolumeIcon.icns above); offscreen, no window.
+if [[ -f "${resources_dir}/AppIcon.icns" ]]; then
+    osascript -l JavaScript -e 'ObjC.import("AppKit"); function run(a) {
+        return $.NSWorkspace.sharedWorkspace.setIconForFileOptions($.NSImage.alloc.initWithContentsOfFile(a[0]), a[1], 0) }' \
+        "${resources_dir}/AppIcon.icns" "$dmg_path" >/dev/null || true
+fi
+
 cleanup_dmg
 trap - EXIT
 
