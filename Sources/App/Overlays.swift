@@ -613,7 +613,13 @@ struct DiskSpace: Equatable {
 
     func text(si: Bool) -> String {
         let size = { (v: UInt64) in Format.sizeString(v, si: si).trimmingCharacters(in: .whitespaces) }
-        return "Disk size: \(size(total))   Used: \(size(used)) (\(percentUsed)%)"
+        return "Disk size: \(size(total))   " + shortText(si: si)
+    }
+
+    /// The fallback for narrow windows.
+    func shortText(si: Bool) -> String {
+        let size = { (v: UInt64) in Format.sizeString(v, si: si).trimmingCharacters(in: .whitespaces) }
+        return "Used: \(size(used)) (\(percentUsed)%)   Free: \(size(free))"
     }
 }
 
@@ -651,10 +657,10 @@ enum ButtonBar {
     }
 
     private static func drawDisk(_ s: inout Screen, _ row: Int, _ disk: DiskSpace?, si: Bool) {
-        guard let text = disk?.text(si: si) else { return }
-        let start = s.cols - 1 - text.count
-        guard start >= (spans.last?.columns.upperBound ?? 0) + 2 else { return }
-        s.move(row, start)
+        let first = (spans.last?.columns.upperBound ?? 0) + 2
+        let texts = disk.map { [$0.text(si: si), $0.shortText(si: si)] } ?? []
+        guard let text = texts.first(where: { s.cols - 1 - $0.count >= first }) else { return }
+        s.move(row, s.cols - 1 - text.count)
         s.style(.hd)
         s.addstr(text)
     }

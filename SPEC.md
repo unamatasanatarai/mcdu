@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.15** (2026-12-27)
+- Spec version: **1.16** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -952,11 +952,13 @@ style (filled with spaces):
 - From column 0, one button per key: the key in `key_hd`, then ` <label> ` in `sel` style, then
   one `hd` space: `i Info `, `d Delete `, `r Refresh `. Clicking a button does what the key does
   (including the "feature disabled" messages).
-- Right-aligned, ending one column before the edge: `Disk size: <size>   Used: <used> (<p>%)`
-  for the volume holding the scanned directory: `statfs` total = `f_blocks × f_bsize`,
-  used = total − `f_bavail × f_bsize`, p = used × 100 / total rounded. Sizes follow `--si`.
-  The disk line is left out when it doesn't fit after the buttons (with 2 columns to spare),
-  and when `statfs` fails (an import from another machine). It's read when the window opens and
+- Right-aligned, ending one column before the edge:
+  `Disk size: <size>   Used: <used> (<p>%)   Free: <free>` for the volume holding the scanned
+  directory: `statfs` total = `f_blocks × f_bsize`, free = `f_bavail × f_bsize` (what a user can
+  still write), used = total − free, p = used × 100 / total rounded. Sizes follow `--si`.
+  When that doesn't fit after the buttons (with 2 columns to spare) the shorter
+  `Used: <used> (<p>%)   Free: <free>` is shown; when neither fits, or `statfs` fails (an import
+  from another machine), the disk line is left out. It's read when the window opens and
   again after every scan, refresh and deletion.
 - Tests and `scripts/screen_parity.sh` render the session without the bar, so ncdu's screens
   still compare 1:1.
@@ -1174,6 +1176,10 @@ screen parity still passes; the icon is generated and in the build.
 Clicks on the boxes' buttons, `y`/`N` and tabs, and outside a box (§12.5). **Done when:** tests
 cover each box's targets, inside-but-empty and outside clicks at 80×24 with the bar on.
 
+### S15 — Free space on the bar
+`Free: <free>` on the disk line, with the shorter fallback (§12.7). **Done when:** tests cover the
+full line at 100 columns, the fallback at 80, and neither at 60.
+
 ### S12 — Release packaging
 `make dmg` produces a universal, signed DMG. README rewritten for mcdu. The §13.3 parity run is
 recorded in README. `VERSION` = `1.0.0`. **Done when:** all gates pass and the DMG installs and
@@ -1240,6 +1246,8 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.16 — 2026-12-27:** S15 (owner request): free space on the disk line, with a shorter
+  `Used … Free …` fallback for narrow windows (§12.7).
 - **1.15 — 2026-12-27:** S14 (owner request): mouse clicks on the boxes: buttons, `y`/`N`, tabs,
   and outside a box as `Esc` (§12.5).
 - **1.14 — 2026-12-27:** S13 (owner request): the app icon (§12.8), the button bar with `i`/`d`/

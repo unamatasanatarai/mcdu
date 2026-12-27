@@ -32,8 +32,8 @@ universal binary (Apple Silicon and Intel) with no dependencies.
 - **JSON export and import** in ncdu's format. Use `-o` headless from the command line, `-f`
   to browse an export, or the File menu.
 - **Mac additions:**
-  - a Commander-style button bar (`i Info`, `d Delete`, `r Refresh`) with the disk's total size
-    and usage;
+  - a Commander-style button bar (`i Info`, `d Delete`, `r Refresh`) with the disk's total size,
+    usage and free space;
   - mouse: click to select, double-click to enter a folder, scroll wheel, clickable buttons and
     About links, and clicks on the boxes (yes/no/… buttons, `y`/`N`, tabs; a click outside a box
     closes it);

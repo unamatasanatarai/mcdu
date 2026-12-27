@@ -288,15 +288,22 @@ extension SessionTests {
             let disk = DiskSpace(total: 500 << 30, free: 150 << 30)
             try expectEqual(disk.used, 350 << 30)
             try expectEqual(disk.percentUsed, 70)
+            var wide = Screen(rows: 1, cols: 100)
+            ButtonBar.render(&wide, disk: disk, si: false)
+            try expectEqual(wide.lines[0], "i Info  d Delete  r Refresh" + String(repeating: " ", count: 10)
+                                + "Disk size: 500.0 GiB   Used: 350.0 GiB (70%)   Free: 150.0 GiB ")
+            try expectEqual(wide.lines[0].count, 100)                // ends one column before the edge
             var s = Screen(rows: 2, cols: 80)
-            ButtonBar.render(&s, disk: disk, si: false)
-            try expectEqual(s.lines[1], "i Info  d Delete  r Refresh        Disk size: 500.0 GiB   Used: 350.0 GiB (70%) ")
-            try expectEqual(s.lines[1].count, 80)                    // ends one column before the edge
+            ButtonBar.render(&s, disk: disk, si: false)               // too narrow for the full line
+            try expectEqual(s.lines[1], "i Info  d Delete  r Refresh" + String(repeating: " ", count: 13)
+                                + "Used: 350.0 GiB (70%)   Free: 150.0 GiB ")
+            try expectEqual(DiskSpace(total: 1_000_000_000, free: 400_000_000).text(si: true),
+                            "Disk size: 1.0 GB   Used: 600.0 MB (60%)   Free: 400.0 MB")
             try expectEqual([s[1, 0].style, s[1, 1].style, s[1, 7].style, s[1, 8].style, s[1, 40].style, s[1, 79].style],
                             [.keyHd, .sel, .hd, .keyHd, .hd, .hd])
             var narrow = Screen(rows: 1, cols: 60)
             ButtonBar.render(&narrow, disk: disk, si: false)
-            try expect(!narrow.lines[0].contains("Disk"))
+            try expect(!narrow.lines[0].contains("Used"))             // neither form fits
             try expectEqual(DiskSpace(total: 0, free: 5).percentUsed, 0)
             try expectEqual(DiskSpace(total: 4, free: 5).used, 0)
             try expect(DiskSpace.of("/") != nil)
