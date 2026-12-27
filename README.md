@@ -5,7 +5,7 @@
 </p>
 
 ![Swift](https://img.shields.io/badge/Swift-5.7+-F05138?logo=swift&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-macOS%2012.0+-000000?logo=apple&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-macOS%2012.7.6+-000000?logo=apple&logoColor=white)
 ![Framework](https://img.shields.io/badge/Framework-AppKit-0D96F6)
 ![Architecture](https://img.shields.io/badge/Arch-arm64%20%7C%20x86__64-555555)
 ![Build](https://img.shields.io/badge/Build-Make%20%2B%20swiftc-4EAA25?logo=gnu-bash&logoColor=white)
@@ -37,7 +37,7 @@ A zero-dependency macOS application boilerplate written in native Swift and AppK
 
 ```text
 Makefile                        Build, run, test, DMG, and release orchestration
-Package.swift                   Swift Package Manager manifest (macOS 12.0+)
+Package.swift                   Swift Package Manager manifest (macOS 12.7.6+)
 VERSION                         Semantic version (X.Y.Z)
 BUILD_NUMBER                    Auto-incrementing build counter
 LICENSE                         GNU General Public License v2.0
@@ -80,7 +80,7 @@ tools/
 
 ### Prerequisites
 
-- macOS 12.0 or later
+- macOS 12.7.6 or later
 - Xcode Command Line Tools (`swiftc`, `xcrun`, `codesign`, `lipo`, `sips`, `iconutil`)
 - `make` and `bash`
 - For `make release` only: `git`, `curl`, `jq`, `gh` (authenticated), and a `GEMINI_API_KEY` environment variable
@@ -128,7 +128,7 @@ Application and build settings live in `scripts/config.sh` and support environme
 | `APP_DISPLAY_NAME` | `Swift App` | Bundle display name shown in Finder and Dock |
 | `BUNDLE_ID` | `com.unamatasanatarai.SwiftApp` | Bundle identifier and ad-hoc signing requirement |
 | `APP_MODE` | `both` | UI mode (`both`, `statusbar`, `dock`) |
-| `MIN_MACOS_VERSION` | `12.0` | Minimum deployment target passed to `swiftc` |
+| `MIN_MACOS_VERSION` | `12.7.6` | Minimum deployment target passed to `swiftc` |
 | `ARCHS` | `host` | Target architectures for `build`/`debug` (`host`, `arm64`, `x86_64`) |
 | `RELEASE_ARCHS` | `arm64 x86_64` | Target architectures for `make dmg` |
 | `SIGNING_IDENTITY` | `-` | Code signing identity (`-` for ad-hoc or Developer ID) |

@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.8** (2026-12-27)
+- Spec version: **1.9** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -55,7 +55,7 @@ line), then write the code. A behaviour that isn't in this spec is a bug, in the
 
 ## 2. Platform, toolchain and project rules
 
-- **Minimum macOS 12.0.** Must build with **Swift 5.7** (Xcode 14.2; the development Mac is
+- **Minimum macOS 12.7.6.** Must build with **Swift 5.7** (Xcode 14.2; the development Mac is
   macOS 12.7.6 Intel). So: no Swift 5.8+ features (no macros, no `if`/`switch` expressions, no
   `consume`, no Observation, no `#Preview`). Use **AppKit only**, no SwiftUI.
 - **Zero third-party dependencies.** Darwin/Foundation/AppKit only.
@@ -435,7 +435,9 @@ Writes follow curses' `waddch` rules, because ncdu's narrow screens depend on th
 that doesn't fit on its row continues at column 0 of the next row. The **bottom row** can't wrap:
 once a character fills its last cell the cursor stays there and the rest of that write call is
 dropped, so each later call overwrites the last cell with its first character (ncdu's footer at
-60 columns ends in `I<first digit of the item count>`). `hline` clips and doesn't move the cursor.
+60 columns ends in `I<first digit of the item count>`). `hline` clips and doesn't move the cursor. A `move` outside the screen is refused and the cursor
+stays where it was (curses' `wmove` returns ERR), so a box too big for the screen draws its
+title and text in the odd places ncdu does.
 Every renderer is a pure function `(state, rows, cols) -> Screen`.
 `Screen.lines` (plain text, trailing spaces kept) is what golden tests compare.
 
@@ -753,9 +755,12 @@ with `q` in key style.
   `NNN/total` at (rows_i−2, 4). Keys: ↑↓/j/k/Home/End/PgUp/PgDn (page 5) move the selection;
   `Enter` jumps to that link's directory with the link selected.
 - Footer `Press i to close this window` at (rows_i−2, 30), with `i` in key style.
-- Keys: `1`/`h`/`←` and `2`/`l`/`→` switch tabs (links only). Cursor keys move the **browser**
+- The timestamp is in `num` style (`            invalid mtime` in default style).
+- Keys: `1`/`h`/`←` and `2`/`l`/`→` switch tabs (links only; on other entries these keys
+  go to the browser, so `h`/`←` opens the parent). Cursor keys move the **browser**
   cursor (page `rows − 3`) and the info box follows the new selection (closing on `/..`).
-  `i`/`q` close. Any other key is passed on to the browser handler.
+  `i`/`q` close. Any other key is passed on to the browser handler; the box closes when that
+  changes the directory or the hidden filter (`e`), or leaves the cursor on `/..`.
 
 ### 11.3 Quit confirm: box 4×22, title `Confirm quit`
 
@@ -764,7 +769,17 @@ key cancels.
 
 ### 11.4 Message: box `(lines+5) × 60`, title `Message`
 
-The text lines from (2,2). `Press any key to continue` at (lines+3, 33).
+The text lines from (2,2). `Press any key to continue` at (lines+3, 33). The key that closes it
+does nothing else.
+
+### 11.4a Session (step S8)
+`Session` holds the browser, the open overlay (`Mode`: browser, help, info, quit) and an optional
+message box; `handle(key, rows) -> Effect?` routes as above and saves the browser view after
+every key. `Effect` is `close`, `refresh(dir)`, `shell(path)` or `delete(node, next:)`; the window
+controller carries them out (S8 only `close`; the rest arrive in S9/S10). `q` closes the window at
+once unless `--confirm-quit`. Until S9's progress screen, the window's tree is loaded before the
+window opens (a `-f` import or a synchronous scan of the given directory; errors print to stderr
+and exit 1 like ncdu); with no directory the S6 sample screen stays.
 
 ### 11.5 Scan progress (initial scan and refresh)
 
@@ -971,7 +986,11 @@ session on a private socket (nothing is shown), imports the fixture's export, se
 the screen as text, and diffs it with mcdu's render of the same state (built into a small harness
 from `Sources/App`). Its built-in scenarios cover navigation, every display toggle and sort key,
 `-e`/mtime, all graph styles, `--si`, natsort, hidden files and widths from 20 to 120 columns.
-Every screen must be identical apart from the version. Needs `tmux` and `ncdu`.
+Every screen must be identical apart from the version. From S8 on the scenarios also cover the
+help tabs and scrolling, the info box (dirs, links, both tabs, Enter on a link, following the
+cursor), quit confirm and message boxes, with mcdu's three deliberate help texts (`mcdu help`,
+`Quit mcdu`, `Open Terminal in current directory`) substituted into ncdu's screen first. Needs
+`tmux` and `ncdu`.
 Repeat with `-e`, `-x`, `--exclude-caches`, `--exclude '*.bin'` and `-L`. Visual parity: run
 `ncdu DIR` in Terminal next to the mcdu window at the same rows×cols. Every screen must match
 character for character (colours per §9.4).
@@ -989,7 +1008,7 @@ Steps must be done in order. "Done when" lists the observable acceptance criteri
 
 ### S0 — Rebrand the template and fix the tooling
 1. `scripts/config.sh`: `APP_NAME=mcdu`, `APP_DISPLAY_NAME="MacOS disk usage"`,
-   `BUNDLE_ID=com.unamatasanatarai.mcdu`, `APP_MODE=dock`, `MIN_MACOS_VERSION=12.0`,
+   `BUNDLE_ID=com.unamatasanatarai.mcdu`, `APP_MODE=dock`, `MIN_MACOS_VERSION=12.7.6`,
    `RELEASE_ARCHS="arm64 x86_64"`.
 2. `scripts/build.sh` and `scripts/build_dmg.sh`: the bundle path uses `APP_NAME`
    (`build/mcdu.app`); Info.plist `CFBundleName=mcdu` and `CFBundleDisplayName="MacOS disk usage"`;
@@ -1131,6 +1150,10 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.9 — 2026-12-27:** Minimum macOS raised from 12.0 to 12.7.6 (the owner's rule: the
+  development Mac's version), in §1, the build config, Package.swift and the README. S8: §9.1 refused `move` outside the screen (curses wmove); §11.2
+  timestamp style and which keys close the info box; §11.4 the closing key is swallowed; §11.4a
+  the Session/Effect contract and how S8 loads the tree; §13.3 overlay scenarios.
 - **1.8 — 2026-12-27:** S7, checked against ncdu's browser.zig and real ncdu screens: §9.1 curses
   write rules (wrapping, the bottom-row overflow quirk); §10.3 the name starts at column 26 in
   the golden; §10.4 mtime sort puts entries *with* extended data first, dirs use the subtree's

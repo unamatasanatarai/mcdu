@@ -33,6 +33,48 @@ enum AppTests {
             try expect(!win.isReleasedWhenClosed)
             try expect(!win.isVisible)
         }
+        t("loadSession: nothing, an export (-f), a scan, and errors") {
+            try expect(try AppDelegate.loadSession(Invocation()) == nil)
+            try withTempDir { dir in
+                let export = dir.appendingPathComponent("e.json")
+                try #"[1,2,{"progname":"ncdu"},[{"name":"/x"},{"name":"f","asize":5,"dsize":4096}]]"#
+                    .write(to: export, atomically: true, encoding: .utf8)
+                var inv = Invocation()
+                inv.importFile = export.path
+                let imported = try AppDelegate.loadSession(inv).unwrap()
+                try expectEqual(imported.browser.imported, true)
+                try expectEqual(imported.browser.items.compactMap { $0?.name }, ["f"])
+                inv = Invocation()
+                inv.scanDir = dir.path
+                let scanned = try AppDelegate.loadSession(inv).unwrap()
+                try expectEqual(scanned.browser.imported, false)
+                try expectEqual(scanned.browser.items.compactMap { $0?.name }, ["e.json"])
+                inv = Invocation()
+                inv.importFile = dir.appendingPathComponent("missing").path
+                var failed = false
+                do { _ = try AppDelegate.loadSession(inv) } catch { failed = true }
+                try expect(failed)
+            }
+        }
+        t("WindowController routes keys, redraws, and closes on q (never shown)") {
+            let session = Session(browser: Browser(root: BrowserTests.demo(), options: Options()))
+            let wc = WindowController(session: session, palette: Palette.preset(.classicBlue))
+            var closed = false
+            wc.onClose = { _ in closed = true }
+            wc.grid.screen = Screen(rows: 1, cols: 1)
+            wc.redraw()
+            try expect(wc.grid.screen.lines[0].hasPrefix("mcdu "), wc.grid.screen.lines[0])
+            wc.key(.char("?"))
+            try expect(wc.grid.screen.lines.contains { $0.contains("mcdu help") })
+            wc.key(.char("x"))
+            try expectEqual(wc.session?.mode, .browser)
+            wc.key(.char("q"))
+            try expect(closed)
+            try expect(!wc.window.isVisible)
+            let empty = WindowController(session: nil, palette: Palette.preset(.classicBlue))
+            empty.key(.char("q"))
+            try expect(empty.session == nil)
+        }
         t("App quits after the last window closes") {
             try expect(AppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApp))
         }

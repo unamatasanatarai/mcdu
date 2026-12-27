@@ -256,9 +256,30 @@ struct Browser {
         .pageUp: { c, _, page in max(0, c - page) }, .pageDown: { c, last, page in min(last, c + page) },
     ]
 
-    mutating func moveCursor(_ key: Key, page: Int) {
-        guard let move = Self.moves[key] else { return }
-        cursor = move(cursor, max(0, items.count - 1), page)
+    /// The index after `key` in a list of `count` rows, or nil if `key` doesn't move a cursor.
+    static func moved(_ key: Key, _ index: Int, count: Int, page: Int) -> Int? {
+        moves[key].map { $0(index, max(0, count - 1), page) }
+    }
+
+    /// Moves the cursor; false if `key` isn't a cursor key.
+    @discardableResult
+    mutating func moveCursor(_ key: Key, page: Int) -> Bool {
+        guard let index = Self.moved(key, cursor, count: items.count, page: page) else { return false }
+        cursor = index
+        return true
+    }
+
+    /// Shows the directory holding `node` with `node` selected (the info box's links tab).
+    mutating func reveal(_ node: Node) {
+        var chain: [Node] = []
+        var dir = node.parent
+        while let d = dir, d !== root {
+            chain.insert(d, at: 0)
+            dir = d.parent
+        }
+        guard dir === root || node.parent === root else { return }
+        stack = [root] + chain
+        loadDir(select: node.name)
     }
 
     /// Selects `node`'s row (mouse clicks, after a delete); false if it isn't listed.

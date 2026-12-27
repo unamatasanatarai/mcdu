@@ -4,19 +4,46 @@ import os
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let logger = Logger(subsystem: AppConfig.bundleIdentifier, category: "Application")
 
-    // Created on first use so tests can build a delegate without allocating a window.
-    private lazy var window: NSWindow = createWindow()
+    /// The parsed command line (SPEC.md §12.1).
+    let invocation: Invocation
+    private(set) var controllers: [WindowController] = []
+
+    init(invocation: Invocation = Invocation()) {
+        self.invocation = invocation
+        super.init()
+    }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.mainMenu = Self.makeMainMenu(target: self)
-        showWindow()
+        do {
+            open(try Self.loadSession(invocation))
+        } catch {
+            Headless.writeAll("\(error)\n", to: STDERR_FILENO)
+            exit(1)
+        }
+        NSApp.activate(ignoringOtherApps: true)
         Self.logger.info("\(AppConfig.appName, privacy: .public) started.")
     }
 
-    public func showWindow() {
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+    /// The tree to browse: the export given with -f, else a scan of the given directory; nil when
+    /// neither was given (the sample screen until the open panel exists, step S10).
+    static func loadSession(_ inv: Invocation) throws -> Session? {
+        if let file = inv.importFile {
+            let root = try JSONImport.load(file, extended: inv.options.extended)
+            return Session(browser: Browser(root: root, options: inv.options, imported: true))
+        }
+        guard let dir = inv.scanDir else { return nil }
+        let root = try Scanner(options: inv.options).scan(Scanner.resolve(dir))
+        return Session(browser: Browser(root: root, options: inv.options))
+    }
+
+    /// Opens a window for `session` and keeps its controller until the window closes.
+    func open(_ session: Session?) {
+        let controller = WindowController(session: session, palette: Palette.preset(invocation.options.color))
+        controller.onClose = { [weak self] closed in self?.controllers.removeAll { $0 === closed } }
+        controllers.append(controller)
+        controller.show()
     }
 
     static func makeMainMenu(target: AnyObject) -> NSMenu {
@@ -77,23 +104,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Builds the main window without showing it (S6/S10 replace its content with the grid view).
-    /// A 100×30-cell window (minimum 60×10) showing the step-S6 sample screen.
+    /// A window without a session (tests; nothing is shown).
     func createWindow() -> NSWindow {
-        let grid = GridView(frame: .zero)
-        let win = NSWindow(
-            contentRect: NSRect(origin: .zero, size: grid.size(rows: 30, cols: 100)),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: true
-        )
-        win.title = AppConfig.displayName
-        win.isReleasedWhenClosed = false
-        win.contentMinSize = grid.size(rows: 10, cols: 60)
-        grid.onResize = { [weak grid] rows, cols in grid?.screen = Screen.sample(rows: rows, cols: cols) }
-        win.contentView = grid
-        win.initialFirstResponder = grid
-        win.center()
-        return win
+        WindowController(session: nil, palette: Palette.preset(invocation.options.color)).window
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

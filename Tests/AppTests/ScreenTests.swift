@@ -22,11 +22,12 @@ enum ScreenTests {
             try expectEqual(s.lines, ["   ab", "c    ", "     "])
             try expectEqual(s[1, 0].style, .num)
             try expectEqual(s.col, 1)
+            // Like curses, moves outside the screen are refused: the text lands at the cursor.
             s.move(5, 0)
             s.addstr("x")
             s.move(-1, 0)
             s.addch("y")
-            try expectEqual(s.lines, ["   ab", "c    ", "     "])
+            try expectEqual(s.lines, ["   ab", "cxy  ", "     "])
         }
         t("the bottom row cannot wrap: each call puts its first overflowing character in the last cell") {
             var s = Screen(rows: 2, cols: 6)
@@ -122,7 +123,8 @@ enum ScreenTests {
             try expectEqual(tiny.lines, Screen(rows: 5, cols: 10).lines)
             var big = Screen(rows: 4, cols: 8)
             try expectEqual(big.box(10, 20, title: "x"), Box(row: 0, col: 0))
-            try expectEqual(big.lines[0], "┌── x ──")
+            // The right corner's move (column 19) is refused, so ┐ lands after ┌, as in curses.
+            try expectEqual(big.lines[0], "┌┐─ x ──")
         }
         t("tabs and moving inside a box") {
             var s = Screen(rows: 6, cols: 30)

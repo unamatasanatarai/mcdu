@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "mcdu",
     platforms: [
-        .macOS(.v12)
+        .macOS("12.7.6")
     ],
     products: [
         .executable(

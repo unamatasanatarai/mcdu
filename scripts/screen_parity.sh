@@ -27,21 +27,20 @@ trap cleanup EXIT
 
 cat > "${work}/main.swift" <<'EOF'
 import Foundation
-// harness FILE ROWS COLS KEYS [flags...]: prints mcdu's browser screen after the keys.
+// harness FILE ROWS COLS KEYS [flags...]: prints mcdu's screen (browser + overlays) after the keys.
 let a = CommandLine.arguments
 let rows = Int(a[2])!, cols = Int(a[3])!
 let inv = try! OptionParser.parse(argv: ["--ignore-config"] + Array(a.dropFirst(5)), environment: .live)
 let root = try! JSONImport.load(a[1], extended: inv.options.extended)
-var browser = Browser(root: root, options: inv.options, imported: true)
+var session = Session(browser: Browser(root: root, options: inv.options, imported: true))
 let names: [String: Key] = ["Down": .down, "Up": .up, "Enter": .enter, "Left": .left, "Right": .right,
                             "Home": .home, "End": .end, "PgDn": .pageDown, "PgUp": .pageUp]
-for k in a[4].split(separator: " ") { _ = browser.handle(names[String(k)] ?? .char(k.first!), rows: rows) }
-browser.scroll(rows: rows)
-for line in browser.render(rows: rows, cols: cols, separator: ",").lines { print(line) }
+for k in a[4].split(separator: " ") { _ = session.handle(names[String(k)] ?? .char(k.first!), rows: rows) }
+for line in session.render(rows: rows, cols: cols, separator: ",").lines { print(line) }
 EOF
 sources=()
 for f in "${project_dir}"/Sources/App/*.swift; do
-    case "$(basename "$f")" in Main.swift|AppDelegate.swift|GridView.swift) ;; *) sources+=("$f") ;; esac
+    case "$(basename "$f")" in Main.swift|AppDelegate.swift|GridView.swift|WindowController.swift) ;; *) sources+=("$f") ;; esac
 done
 swiftc -O -o "${work}/harness" "${sources[@]}" "${work}/main.swift" || exit 2
 
@@ -60,7 +59,10 @@ compare() {
     local k
     for k in $keys; do tmux -L "$socket" send-keys "$k"; sleep 0.15; done
     sleep 0.3
-    tmux -L "$socket" capture-pane -p | sed "s/ *\$//; 1s/^ncdu 2\.9\.2/mcdu ${version}/" > "${work}/ncdu.txt"
+    # mcdu's deliberate text changes (SPEC.md §11.1) are applied to ncdu's screen first.
+    tmux -L "$socket" capture-pane -p | sed -e "s/ *\$//" -e "1s/^ncdu 2\.9\.2/mcdu ${version}/" \
+        -e "s/ ncdu help / mcdu help /" -e "s/Quit ncdu/Quit mcdu/" \
+        -e "s/Spawn shell in current directory  /Open Terminal in current directory/" > "${work}/ncdu.txt"
     tmux -L "$socket" kill-server
     TZ=UTC "${work}/harness" "${work}/fixture.json" "$rows" "$cols" "$keys" "$@" | sed 's/ *$//' > "${work}/mcdu.txt"
     if diff "${work}/ncdu.txt" "${work}/mcdu.txt" > "${work}/diff.txt"; then
@@ -94,5 +96,27 @@ else
     compare 10 60 "End"
     compare 12 40 "Down"
     compare 12 20 ""
+    compare 24 80 "?"
+    compare 24 80 "? j j j j j j j j j j j"
+    compare 24 80 "? 2"
+    compare 24 80 "? l l h"
+    compare 24 80 "? 2 x"
+    compare 24 80 "i"
+    compare 24 80 "Down Down i" -e
+    compare 24 80 "i Down Down"
+    compare 24 80 "Down Down Down Enter i"
+    compare 24 80 "Down Enter i 2" -e
+    compare 24 80 "Down Enter i 2 Down Down"
+    compare 24 80 "Down Enter i 2 Enter"
+    compare 24 80 "Down Enter i 1 Down"
+    compare 24 80 "i n"
+    compare 24 80 "i q"
+    compare 24 80 "r"
+    compare 24 80 "b"
+    compare 24 80 "d"
+    compare 24 80 "d x"
+    compare 24 80 "q" --confirm-quit
+    compare 24 80 "q n" --confirm-quit
+    compare 10 60 "?"
 fi
 exit $(( failures > 0 ))

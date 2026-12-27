@@ -19,7 +19,7 @@ struct AppMain {
         case .run: break
         }
         if invocation.exportFile != nil { exit(Headless.run(invocation)) }
-        startApplication()
+        startApplication(invocation)
     }
 
     private static func exitPrinting(_ text: String) -> Never {
@@ -27,11 +27,11 @@ struct AppMain {
         exit(0)
     }
 
-    private static func startApplication() {
+    private static func startApplication(_ invocation: Invocation) {
         ProcessInfo.processInfo.processName = AppConfig.appName
         let app = NSApplication.shared
         autoreleasepool {
-            let delegate = AppDelegate()
+            let delegate = AppDelegate(invocation: invocation)
             appDelegate = delegate
             app.delegate = delegate
         }

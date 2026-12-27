@@ -63,7 +63,10 @@ struct Screen: Equatable {
         (0..<rows).map { r in cells[r * cols..<(r + 1) * cols].map(\.text).joined() }
     }
 
+    /// Like curses' wmove: a position outside the screen is refused and the cursor stays put
+    /// (ncdu's boxes that don't fit rely on this).
     mutating func move(_ r: Int, _ c: Int) {
+        guard inside(r, c) else { return }
         row = r
         col = c
     }
