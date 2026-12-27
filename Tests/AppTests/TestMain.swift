@@ -29,5 +29,7 @@ struct TestMain {
         ("App", AppTests.run),
         ("Format", FormatTests.run),
         ("Options", OptionsTests.run),
+        ("Model", ModelTests.run),
+        ("Exclude", ExcludeTests.run),
     ]
 }

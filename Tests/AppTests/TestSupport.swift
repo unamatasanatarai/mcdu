@@ -28,3 +28,28 @@ func withTempDir(_ body: (URL) throws -> Void) throws {
     }
     try body(dir)
 }
+
+// MARK: In-memory tree builders
+
+func dirNode(_ name: String, own: UInt64 = 0, dev: UInt64 = 1, _ children: [Node] = []) -> Node {
+    let d = Node(name: name, etype: .dir, ownBlocks: own, ownSize: own * 512)
+    d.dev = dev
+    for c in children { d.add(c) }
+    return d
+}
+
+func fileNode(_ name: String, blocks: UInt64, size: UInt64? = nil, _ etype: EType = .reg) -> Node {
+    Node(name: name, etype: etype, ownBlocks: blocks, ownSize: size ?? blocks * 512)
+}
+
+func linkNode(_ name: String, ino: UInt64, nlink: UInt32, blocks: UInt64) -> Node {
+    let n = Node(name: name, etype: .link, ownBlocks: blocks, ownSize: blocks * 512)
+    n.ino = ino
+    n.nlink = nlink
+    return n
+}
+
+func tree(_ root: Node) -> Node {
+    Totals.recompute(root)
+    return root
+}

@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.2** (2026-12-27)
+- Spec version: **1.3** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -137,11 +137,12 @@ final class Node {
   var blocks: UInt64          // cumulative, see 4.2 (== own for non-dirs)
   var size: UInt64            // cumulative apparent size
   var sharedBlocks: UInt64, sharedSize: UInt64   // dirs only
-  var items: UInt32           // dirs: number of descendants
+  var items: UInt64           // dirs: number of descendants (saturating)
   var err: Bool, suberr: Bool // dirs: read error here / below
   var dev: UInt64             // dirs: st_dev
   var ino: UInt64, nlink: UInt32                 // links only
-  var ext: Ext?               // only when extended mode (-e) recorded it
+  var ext: Ext?               // own values, only when extended mode (-e) recorded them
+  var latestMtime: UInt64?    // own mtime, or for dirs the latest in the subtree (display/sort)
 }
 ```
 
@@ -158,7 +159,8 @@ ncdu 2 semantics, re-implemented as one post-order pass plus a hard-link pass:
    - `err`, `pattern`, `otherfs`, `kernfs` contribute **0**.
 2. `d.items = Σ over children (1 + child.items)` (specials and links count as 1).
    `d.suberr = any child (dir with err||suberr, or etype == .err)`.
-   Extended mode: `d.ext.mtime = max(own mtime, every child's mtime)` (recursive).
+   Extended mode: `d.latestMtime = max(own mtime, every child's latestMtime)` (recursive). `ext`
+   keeps the entry's own values, which are what JSON export writes.
 3. **Hard links.** Group all `link` nodes by `InodeKey(dev of parent dir, ino)`. For each group:
    - `count` = number of nodes in the group.
    - `nl` = `nlink` if every node in the group has the same nlink and `nlink ≥ count`, else `count`.
@@ -1043,3 +1045,5 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   Repository URL decided (D3).
 - **1.2 — 2026-12-27:** §7.2: exact error messages for invalid values, missing or unexpected
   option values, and -X file errors (pinned during S2).
+- **1.3 — 2026-12-27:** §4.1/§4.2: item counts are UInt64 (saturating); a separate
+  `latestMtime` holds the subtree's latest mtime so `ext` keeps own values (S3).
