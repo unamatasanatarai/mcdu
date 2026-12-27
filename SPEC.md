@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.10** (2026-12-27)
+- Spec version: **1.11** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -867,9 +867,14 @@ saved view. On error, keep the old subtree.
    previous line) when stderr is a TTY. `-0` is the default for
    `-o -` or a non-TTY stdout.
 4. Otherwise start the GUI: `NSApplication`, activation policy `.regular`, open a window for the
-   positional dir, for `-f` (import), or — when neither was given and the app was launched from
-   Finder or the Dock — show an `NSOpenPanel` (directories only, prompt `Scan`). Cancel quits the
-   app.
+   positional dir, for `-f` (import, read before the window opens), or — when neither was given —
+   scan the current directory like ncdu when started from a shell, or show an `NSOpenPanel`
+   (directories only, prompt `Scan`) when started from Finder, the Dock or `open` (the parent
+   process is launchd, pid 1). Cancel quits the app. A folder dropped on the Dock icon at launch
+   opens instead of the panel.
+5. Errors before any window (bad options or config, a broken `-f` file) go to stderr with exit 1
+   like ncdu when started from a shell; when started from Finder they're shown in an alert, then
+   mcdu exits 1.
 
 ### 12.2 Window
 
@@ -891,7 +896,9 @@ saved view. On error, keep the old subtree.
     width;
   - any other non-ASCII glyph is centred in its 1- or 2-cell span.
 - Font size: View menu Bigger (⌘+), Smaller (⌘−), Actual Size (⌘0). Range 9–28 pt, stored in
-  `UserDefaults` key `fontSize`.
+  `UserDefaults` key `fontSize`, applied to every open window. The window keeps its size; the
+  grid gains or loses rows and columns.
+- Only the first window uses the frame autosave name; later windows cascade from the frontmost.
 - Closing the window (⌘W, red button, `q`, quit dialog) cancels any running scan or delete
   first. Deletion stops after the current item.
 - `applicationShouldTerminateAfterLastWindowClosed` → `true`.
@@ -914,18 +921,28 @@ PageUp/PageDown/Home/End → page/home/end; otherwise the first character of `ch
 
 With no overlay open: a single click on a listing row selects it, a double click acts like
 `Enter`, and the scroll wheel moves the cursor one row per line of scroll delta. Mouse input is
-ignored while an overlay is shown.
+ignored while an overlay, task screen or message box is shown. A click saves the view like a
+key does, so a double click that enters a directory comes back to the clicked row. A trackpad's
+point deltas count in cell heights, with the remainder carried to the next event.
 
 ### 12.6 Menus
 
 - **mcdu:** About mcdu (standard panel), Hide mcdu ⌘H, Hide Others ⌥⌘H, Show All, Quit mcdu ⌘Q.
 - **File:** Open… ⌘O (new scan window), Open Export… ⇧⌘O (`-f`), Export… ⇧⌘E (save panel → JSON
-  of this window's tree, §8.1), Close Window ⌘W.
-- **Edit:** Copy Path ⌘C (absolute path of the selected item to the pasteboard).
+  of this window's tree, §8.1; enabled once the scan has finished and while no task runs; write
+  errors in a sheet), Close Window ⌘W. Import errors from Open Export… show in an alert.
+- **Edit:** Copy Path ⌘C (absolute path of the selected item to the pasteboard; enabled only when
+  the browser shows with nothing on top and a real item, not `/..`, is selected).
 - **View:** Bigger ⌘+, Smaller ⌘−, Actual Size ⌘0.
 - **Window:** Minimize ⌘M, Zoom.
-- **Help:** mcdu Help (opens the `?` overlay).
+- **Help:** mcdu Help ⌘? (opens the `?` overlay; enabled when the browser shows with nothing on
+  top).
 - Dropping a folder on the Dock icon, or Open With → `application(_:open:)` → new scan window.
+  Any other file is opened as an export (like Open Export…). The Info.plist declares
+  `public.folder` and `public.json` as Viewer document types (rank Alternate) so Finder offers
+  mcdu for both.
+- Window menu actions reach the key window's controller through the responder chain (the
+  window's delegate); app actions (Open, Open Export, font size) go to the app delegate.
 
 ## 13. Testing strategy and quality gates
 
@@ -1167,6 +1184,11 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.11 — 2026-12-27:** S10: §12.1 a shell launch without a folder scans `.`, Finder launches
+  are detected by the launchd parent and get the panel and alerts; §12.2 font size applies to
+  all windows, only the first window autosaves its frame; §12.5 click/scroll details; §12.6
+  menu enabling, ⌘? for Help, other dropped files import, Info.plist document types. The S6
+  sample screen is gone.
 - **1.10 — 2026-12-27:** S9, from ncdu's sink.zig, delete.zig and main.zig: §11.5 `q`
   closes the window during scans (as ncdu quits), the animation's first frame, Finalizing
   without counts, the scan error box's layout and what a key does after it, background

@@ -10,8 +10,8 @@ struct AppMain {
         do {
             invocation = try OptionParser.parse(argv: Array(CommandLine.arguments.dropFirst()), environment: .live)
         } catch {
-            Headless.writeAll("\(error)\n", to: STDERR_FILENO)
-            exit(1)
+            // stderr in a terminal; an alert when started from Finder (SPEC.md §12.1).
+            AppDelegate.fatal("\(error)")
         }
         switch invocation.action {
         case .help: exitPrinting(HelpText.usage)

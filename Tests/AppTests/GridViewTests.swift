@@ -146,16 +146,17 @@ enum GridViewTests {
             let rep = try v.snapshot().unwrap()
             try expectEqual(pixel(rep, v, 0, 0), RGBColor(0xE5E5E5))
         }
-        t("the sample screen and the window use the grid view") {
-            let s = Screen.sample(rows: 30, cols: 100)
-            try expect(s.lines[0].hasPrefix("mcdu \(AppConfig.version) ~ Use the arrow keys"))
-            try expect(s.lines.joined().contains("1:Info"))
-            let win = AppDelegate().createWindow()
-            let grid = try (win.contentView as? GridView).unwrap()
-            try expect(grid.grid == (30, 100))
-            try expectEqual(win.contentMinSize, grid.size(rows: 10, cols: 60))
-            try expectEqual(grid.screen.rows, 30)
-            try expect(!win.isVisible)
+        t("mouse: rows from y, scroll lines with carry") {
+            let cell = NSSize(width: 8, height: 16)
+            try expectEqual(GridView.row(at: 0, cell: cell), 0)
+            try expectEqual(GridView.row(at: 31.9, cell: cell), 1)
+            try expectEqual(GridView.row(at: 32, cell: cell), 2)
+            var carry: CGFloat = 0
+            try expectEqual(GridView.scrollLines(3, precise: false, cellHeight: 16, carry: &carry), 3)
+            try expectEqual(GridView.scrollLines(10, precise: true, cellHeight: 16, carry: &carry), 0)
+            try expectEqual(GridView.scrollLines(10, precise: true, cellHeight: 16, carry: &carry), 1)
+            try expectEqual(carry, 0.25)
+            try expectEqual(GridView.scrollLines(-1.5, precise: false, cellHeight: 16, carry: &carry), -1)
         }
     }
 

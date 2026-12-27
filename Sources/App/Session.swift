@@ -360,6 +360,58 @@ struct Session {
         return fresh
     }
 
+    // MARK: Menus and mouse (SPEC.md §12.5, §12.6; mcdu additions)
+
+    /// The browser is showing with nothing on top: the only time mouse input and the
+    /// menu actions that act on the listing apply.
+    var isBrowsing: Bool { mode == .browser && message == nil }
+
+    /// Copy Path: the selected item's absolute path (nil on the parent row or while busy).
+    var selectedPath: String? {
+        guard isBrowsing else { return nil }
+        return browser.selected.map { $0.path() }
+    }
+
+    /// Export…: the tree, once the scan has finished and nothing is changing it.
+    var exportable: Node? {
+        guard isBrowsing || isOverlay else { return nil }
+        return browser.root
+    }
+
+    private var isOverlay: Bool {
+        switch mode {
+        case .help, .info, .quit: return true
+        default: return false
+        }
+    }
+
+    /// Help › mcdu Help: the `?` overlay.
+    mutating func showHelp() {
+        guard isBrowsing else { return }
+        mode = .help(HelpOverlay())
+    }
+
+    /// A click on screen row `row`: selects that listing row; a double click acts like Enter.
+    mutating func click(row: Int, rows: Int, double: Bool) {
+        guard isBrowsing, let index = Self.listingIndex(row: row, rows: rows, top: browser.top),
+              index < browser.items.count else { return }
+        _ = browser.select(browser.items[index])
+        browser.saveView()                                      // as after a key, before Enter leaves
+        if double { _ = handle(.enter, rows: rows) }
+    }
+
+    /// The listing index shown on screen row `row`, or nil for the header, path and footer rows.
+    static func listingIndex(row: Int, rows: Int, top: Int) -> Int? {
+        guard row >= 2 && row < rows - 1 else { return nil }
+        return top + row - 2
+    }
+
+    /// The scroll wheel: one row per line, up for positive `lines`.
+    mutating func scroll(lines: Int, rows: Int) {
+        guard isBrowsing else { return }
+        for _ in 0..<abs(lines) { _ = handle(lines > 0 ? .up : .down, rows: rows) }
+    }
+
     // MARK: Rendering
 
     /// The current screen: the browser with its overlay, or a task screen on an empty background

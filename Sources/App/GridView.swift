@@ -25,6 +25,11 @@ final class GridView: NSView {
     var onKey: ((Key) -> Void)?
     /// Called when the number of rows or columns changes.
     var onResize: ((Int, Int) -> Void)?
+    /// Called with the clicked row and whether it was a double click.
+    var onClick: ((Int, Bool) -> Void)?
+    /// Called with whole lines of scroll-wheel movement (positive = up).
+    var onScroll: ((Int) -> Void)?
+    private var scrollCarry: CGFloat = 0
 
     private(set) var cellSize = NSSize(width: 8, height: 16)
     private(set) var colors = Theme.resolve(.classicBlueCyan)
@@ -269,45 +274,36 @@ final class GridView: NSView {
         return characters?.first.map(Key.char)
     }
 
+    // MARK: Mouse
+
+    /// The screen row at `y` (the view is flipped, so row 0 is at the top).
+    static func row(at y: CGFloat, cell: NSSize) -> Int {
+        Int((y / cell.height).rounded(.down))
+    }
+
+    /// Whole lines in a scroll delta. Trackpads report points, so they count in cell heights;
+    /// the remainder carries over to the next event.
+    static func scrollLines(_ delta: CGFloat, precise: Bool, cellHeight: CGFloat, carry: inout CGFloat) -> Int {
+        carry += precise ? delta / cellHeight : delta
+        let lines = Int(carry)
+        carry -= CGFloat(lines)
+        return lines
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        onClick?(Self.row(at: point.y, cell: cellSize), event.clickCount >= 2)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let lines = Self.scrollLines(event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
+                                     cellHeight: cellSize.height, carry: &scrollCarry)
+        if lines != 0 { onScroll?(lines) }
+    }
+
     override func keyDown(with event: NSEvent) {
         guard let key = Self.translate(keyCode: event.keyCode, characters: event.characters,
                                        modifiers: event.modifierFlags) else { return super.keyDown(with: event) }
         onKey?(key)
-    }
-}
-
-extension Screen {
-    /// The static screen the window shows until the browser exists (step S6 only).
-    static func sample(rows: Int, cols: Int) -> Screen {
-        var s = Screen(rows: rows, cols: cols)
-        s.style(.hd)
-        s.move(0, 0)
-        s.hline(" ", cols)
-        s.addstr("mcdu \(AppConfig.version) ~ Use the arrow keys to navigate, press ")
-        s.style(.keyHd)
-        s.addstr("?")
-        s.style(.hd)
-        s.addstr(" for help")
-        s.style(.default)
-        let b = s.box(10, 50, title: "mcdu")
-        s.tab(b, col: 30, selected: true, num: 1, label: "Info")
-        s.tab(b, col: 38, selected: false, num: 2, label: "Links")
-        b.move(&s, 2, 3)
-        s.addsize(.default, 3 * 1024 * 1024, si: false)
-        s.addstr("  ")
-        s.style(.graph)
-        s.addstr("[#####     ]")
-        s.style(.default)
-        b.move(&s, 4, 3)
-        s.style(.sel)
-        s.addstr("  /dir_sel   ＷＩＤＥ ✓  ")
-        s.style(.default)
-        b.move(&s, 6, 3)
-        s.style(.flag)
-        s.addstr("!")
-        s.style(.dir)
-        s.addstr(" /directory ")
-        s.addnum(.default, 1_234_567, separator: ",")
-        return s
     }
 }

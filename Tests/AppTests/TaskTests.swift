@@ -421,18 +421,18 @@ enum TaskTests {
                 wc.tick()
                 wait { !wc.isBusy }
                 wc.tick()
-                try expectEqual(wc.session?.mode, .browser)
-                try expectEqual(wc.session?.browser.items.compactMap { $0?.name }, ["a", "d"])
+                try expectEqual(wc.session.mode, .browser)
+                try expectEqual(wc.session.browser.items.compactMap { $0?.name }, ["a", "d"])
                 try Data(count: 10).write(to: dir.appendingPathComponent("d/new"))
                 wc.key(.char("r"))
                 wait { !wc.isBusy }
-                try expectEqual(wc.session?.browser.root.items, 3)
+                try expectEqual(wc.session.browser.root.items, 3)
                 wc.key(.char("d"))
                 wc.key(.char("h"))
                 wc.key(.enter)
                 wait { !wc.isBusy }
                 try expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("a").path))
-                try expectEqual(wc.session?.browser.items.compactMap { $0?.name }, ["d"])
+                try expectEqual(wc.session.browser.items.compactMap { $0?.name }, ["d"])
                 try expect(!wc.window.isVisible)
                 wc.window.close()
             }
@@ -445,20 +445,20 @@ enum TaskTests {
             // Equal sizes sort by name, descending with the size order: b is the first row.
             wc.deleteFS = fakeFS(["/r/b": EACCES], Box([]))
             wc.key(.char("d"))
-            wait { if case .deleteError = wc.session?.mode { return true } else { return false } }
+            wait { if case .deleteError = wc.session.mode { return true } else { return false } }
             try expect(wc.grid.screen.lines.contains { $0.contains("Error deleting /b") })
             wc.key(.enter)                                          // abort
             wait { !wc.isBusy }
-            try expectEqual(wc.session?.browser.items.compactMap { $0?.name }, ["b", "a"])
+            try expectEqual(wc.session.browser.items.compactMap { $0?.name }, ["b", "a"])
             var launched: [String] = []
             wc.runCommand = { argv, _ in launched = argv; return .exited(1) }
             wc.key(.char("b"))
             try expectEqual(launched, ["/usr/bin/open", "-a", "Terminal", "/r"])
-            try expectEqual(wc.session?.message, ["Unable to open Terminal: open exited with code 1"])
+            try expectEqual(wc.session.message, ["Unable to open Terminal: open exited with code 1"])
             wc.key(.char("x"))
             wc.runCommand = { _, _ in .exited(0) }
             wc.key(.char("b"))
-            try expectEqual(wc.session?.message, nil)
+            try expectEqual(wc.session.message, nil)
             try expectEqual(WindowController.openFailure(.signaled(2)), "open was stopped by signal 2")
             try expectEqual(WindowController.openFailure(.failed("x")), "x")
             wc.window.close()
@@ -470,7 +470,7 @@ enum TaskTests {
             let wc = WindowController(session: Session(browser: Browser(root: root, options: o)), palette: Palette.preset(.classicBlue))
             wc.deleteFS = fakeFS(["/r/a": EACCES], Box([]))
             wc.key(.char("d"))
-            wait { if case .deleteError = wc.session?.mode { return true } else { return false } }
+            wait { if case .deleteError = wc.session.mode { return true } else { return false } }
             wc.window.close()
             try expect(!wc.isBusy)
             wc.key(.char("q"))                                      // q in a closed window's box: no crash

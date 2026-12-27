@@ -169,6 +169,29 @@ cat <<EOF >"${contents_dir}/Info.plist"
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>${copyright_xml}</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.folder</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>ncdu JSON export</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.json</string></array>
+        </dict>
+    </array>
 </dict>
 </plist>
 EOF

@@ -35,6 +35,7 @@ enum SessionTests {
         info(t)
         quitAndMessage(t)
         routing(t)
+        mouseAndMenus(t)
     }
 
     static func help(_ t: TestRunner) {
@@ -228,6 +229,49 @@ enum SessionTests {
             s.show(message: ["x"])
             try expectEqual(press(&s, .char("q")), [])
             try expectEqual(s.message, nil)
+        }
+    }
+}
+
+extension SessionTests {
+    static func mouseAndMenus(_ t: TestRunner) {
+        t("mouse: click selects, double click enters, wheel moves; ignored under overlays") {
+            var s = session(BrowserTests.demo())
+            try expectEqual(Session.listingIndex(row: 1, rows: 24, top: 0), nil)
+            try expectEqual(Session.listingIndex(row: 23, rows: 24, top: 0), nil)
+            try expectEqual(Session.listingIndex(row: 5, rows: 24, top: 2), 5)
+            s.click(row: 4, rows: 24, double: false)
+            try expectEqual(s.browser.selected?.name, "empty")
+            s.click(row: 9, rows: 24, double: false)                 // below the last item
+            try expectEqual(s.browser.selected?.name, "empty")
+            s.scroll(lines: 2, rows: 24)
+            try expectEqual(s.browser.selected?.name, "big")
+            s.scroll(lines: -1, rows: 24)
+            try expectEqual(s.browser.selected?.name, "a.bin")
+            s.click(row: 2, rows: 24, double: true)
+            try expectEqual(s.browser.path, "/tmp/demo/big")
+            try expectEqual(s.browser.views["/tmp/demo"]?.selected, "big")
+            s.showHelp()
+            s.click(row: 3, rows: 24, double: false)
+            s.scroll(lines: -1, rows: 24)
+            try expectEqual(s.browser.selected, nil)                 // still the parent row
+            s.showHelp()
+            try expectEqual(s.mode, .help(HelpOverlay()))
+        }
+        t("Copy Path and Export availability") {
+            var s = session(BrowserTests.demo())
+            try expectEqual(s.selectedPath, "/tmp/demo/big")
+            try expect(s.exportable === s.browser.root)
+            _ = s.handle(.char("i"), rows: 24)
+            try expectEqual(s.selectedPath, nil)
+            try expect(s.exportable != nil)
+            _ = s.handle(.char("q"), rows: 24)
+            _ = s.handle(.enter, rows: 24)
+            try expectEqual(s.selectedPath, nil)                     // the parent row
+            s.show(message: ["x"])
+            try expect(!s.isBrowsing)
+            let scanning = Session.scanning("/x", options: Options())
+            try expect(scanning.exportable == nil)
         }
     }
 }
