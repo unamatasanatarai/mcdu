@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.12** (2026-12-27)
+- Spec version: **1.13** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -1188,6 +1188,9 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.13 — 2026-12-27:** README rewritten for mcdu with the parity record (S12's documentation
+  part). The owner asked not to release yet, so the DMG, signing and VERSION 1.0.0 parts of
+  S12 are still open.
 - **1.12 — 2026-12-27:** S11: §5 threads detail (queued directories keep their descriptor,
   no tree lock needed, per-worker progress lines, cancellation); §4 the `-t` error is ncdu's
   `Invalid number of --threads: <v>.` with ncdu's 0–255 range. Checked: `-t 1/2/4/0` give
