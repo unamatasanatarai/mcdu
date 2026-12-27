@@ -77,15 +77,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Builds the main window without showing it (S6/S10 replace its content with the grid view).
+    /// A 100×30-cell window (minimum 60×10) showing the step-S6 sample screen.
     func createWindow() -> NSWindow {
+        let grid = GridView(frame: .zero)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 480),
+            contentRect: NSRect(origin: .zero, size: grid.size(rows: 30, cols: 100)),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: true
         )
         win.title = AppConfig.displayName
         win.isReleasedWhenClosed = false
+        win.contentMinSize = grid.size(rows: 10, cols: 60)
+        grid.onResize = { [weak grid] rows, cols in grid?.screen = Screen.sample(rows: rows, cols: cols) }
+        win.contentView = grid
+        win.initialFirstResponder = grid
         win.center()
         return win
     }

@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.5** (2026-12-27)
+- Spec version: **1.7** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -838,10 +838,17 @@ reload the listing. On abort or error, keep the old subtree.
 - `GridView`: cell width = advance of `M` in the current font; cell height =
   `ceil(ascent + descent + leading)`. `cols = floor(width / cw)`, `rows = floor(height / ch)`.
   Any resize re-renders.
-- Drawing: for each row, merge cells of the same style into runs, fill each run's background
-  rectangle, and draw the run's text at `x = col * cw`. Any non-ASCII glyph (box drawing, block
-  elements, wide characters) is drawn on its own at its exact cell position so fallback fonts
-  can't shift the columns.
+- Drawing, per row, in two passes. (1) Backgrounds: merge neighbouring cells of the same style
+  and fill each stretch once. Cell edges are pixel-aligned (`x = round(col * cw)`), so there are
+  no anti-aliased seams between neighbours. (2) Glyphs: ASCII text of one style is drawn as one
+  string at its first cell. Every other glyph is drawn on its own at its exact cell position, so
+  fallback fonts can't shift the columns:
+  - box drawing `─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` is drawn as rectangles (a centre bar of thickness
+    `max(1, round(fontSize/13))` reaching each connected cell edge), so lines always join
+    (font glyphs leave gaps);
+  - block elements `▏ ▎ ▍ ▌ ▋ ▊ ▉ █` are drawn as left-aligned rectangles of n/8 of the cell
+    width;
+  - any other non-ASCII glyph is centred in its 1- or 2-cell span.
 - Font size: View menu Bigger (⌘+), Smaller (⌘−), Actual Size (⌘0). Range 9–28 pt, stored in
   `UserDefaults` key `fontSize`.
 - Closing the window (⌘W, red button, `q`, quit dialog) cancels any running scan or delete
@@ -1015,7 +1022,8 @@ The scanner from §5 with `threads = 1`, progress counters and cancel. The JSON 
 The Screen grid, styles, the ClassicCommander themes (§9.4: presets, mapping, `readable`,
 appearance), box/tab, and GridView drawing, sizing and key translation. The
 window shows a static test screen. **Done when:** Screen/box goldens and off-screen GridView tests
-pass, and the window renders box-drawing characters aligned at three font sizes (manual check).
+pass, and box-drawing characters join without gaps at three font sizes (automated off-screen
+snapshot test; rendered PNGs reviewed while building).
 
 ### S7 — Browser.swift
 Listing, hidden filter, sorting, views/cursor, row anatomy, header/footer, `renderBrowser`.
@@ -1076,6 +1084,10 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   done with `--delete-command`. A future `--trash` option is possible if requested.
 - **D3 — Repository URL:** decided: `git@github.com:unamatasanatarai/mcdu.git`
   (About panel link `https://github.com/unamatasanatarai/mcdu`).
+- **D4 — Overlay colours:** decided: overlay boxes use the panel colours (`default` style on the
+  theme's panel background, `border` in `lines`), like ncdu, where boxes share the browser's
+  colours. ClassicCommander's light dialog surface (`#F4F4F4`) is used only for the header and
+  footer chrome.
 
 ## 16. Changelog
 
@@ -1095,3 +1107,9 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   `Error importing file on line L:C: <reason>.` messages, binary/zstd detection. §2: ncdu's errno
   wording for every `<reason>`. §7.2: `-X` error is `Error reading excludes from <file>: ...`.
   §15: deviation 7 (truncated number at end of input); later deviations renumbered.
+- **1.6 — 2026-12-27:** D4 decided (overlays keep panel colours); VERSION 0.2.0 after S5
+  (headless scan/export/import usable).
+- **1.7 — 2026-12-27:** §12.2 drawing rules (S6): two-pass, pixel-aligned backgrounds;
+  box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
+  "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
+  lines have no gaps at 10, 13 and 24 pt.

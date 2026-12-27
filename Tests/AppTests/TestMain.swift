@@ -38,5 +38,7 @@ struct TestMain {
         ("JSONExport", JSONExportTests.run),
         ("JSONImport", JSONImportTests.run),
         ("Headless", HeadlessTests.run),
+        ("Screen", ScreenTests.run),
+        ("GridView", GridViewTests.run),
     ]
 }
