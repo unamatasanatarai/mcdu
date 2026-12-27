@@ -81,7 +81,7 @@ final class WindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func click(row: Int, col: Int, double: Bool) {
         if let url = aboutLink(row: row, col: col) {
             openURL(url)
-        } else if let effect = session.click(row: row, col: col, rows: grid.grid.rows, double: double) {
+        } else if let effect = session.click(row: row, col: col, rows: grid.grid.rows, cols: grid.grid.cols, double: double) {
             perform(effect)
         }
         redraw()

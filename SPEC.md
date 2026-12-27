@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.14** (2026-12-27)
+- Spec version: **1.15** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -931,8 +931,15 @@ PageUp/PageDown/Home/End → page/home/end; otherwise the first character of `ch
 ### 12.5 Mouse (mcdu additions; keyboard behaviour unchanged)
 
 With no overlay open: a single click on a listing row selects it, a double click acts like
-`Enter`, and the scroll wheel moves the cursor one row per line of scroll delta. Mouse input is
-ignored while an overlay, task screen or message box is shown. A click saves the view like a
+`Enter`, and the scroll wheel moves the cursor one row per line of scroll delta. The scroll wheel
+is ignored while an overlay, task screen or message box is shown. Clicks on an open box
+(positions as drawn, the box centred in the ncdu screen's rows):
+- confirm delete and delete error: a click on a button label selects it and acts like `Enter`;
+- confirm quit: a click on `y` or `N` acts like that key;
+- help and item info: a click on a tab (`<num>:<label>` on the top border) acts like its number;
+- anywhere else inside a box does nothing; a click outside the box acts like `Esc` (closing help,
+  info, quit and the confirm box), except in the delete error box, where it does nothing;
+- a message box closes on any click; the scan and deleting screens ignore clicks. A click saves the view like a
 key does, so a double click that enters a directory comes back to the clicked row. A trackpad's
 point deltas count in cell heights, with the remainder carried to the next event.
 A click on a button-bar button acts like its key (§12.7), with nothing open on top. In the help's
@@ -1163,6 +1170,10 @@ boxes (§11.2, §11.6), the repository link in the help's About tab and clickabl
 §12.5). **Done when:** tests cover the bar layout and clicks, the disk line, `Esc`, and links;
 screen parity still passes; the icon is generated and in the build.
 
+### S14 — Clickable boxes
+Clicks on the boxes' buttons, `y`/`N` and tabs, and outside a box (§12.5). **Done when:** tests
+cover each box's targets, inside-but-empty and outside clicks at 80×24 with the bar on.
+
 ### S12 — Release packaging
 `make dmg` produces a universal, signed DMG. README rewritten for mcdu. The §13.3 parity run is
 recorded in README. `VERSION` = `1.0.0`. **Done when:** all gates pass and the DMG installs and
@@ -1229,6 +1240,8 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.15 — 2026-12-27:** S14 (owner request): mouse clicks on the boxes: buttons, `y`/`N`, tabs,
+  and outside a box as `Esc` (§12.5).
 - **1.14 — 2026-12-27:** S13 (owner request): the app icon (§12.8), the button bar with `i`/`d`/
   `r` buttons and the disk size/usage line (§12.7, §10.1), `Esc` closes the info box and the
   delete confirm/error boxes (§11.2, §11.6, §12.4), the mcdu repository link in the help's

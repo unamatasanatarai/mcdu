@@ -150,7 +150,7 @@ struct Screen: Equatable {
     /// A bordered box centred on the screen (ncdu's Box.create); returns its position.
     @discardableResult
     mutating func box(_ height: Int, _ width: Int, title: String) -> Box {
-        let b = Box(row: max(0, rows / 2 - height / 2), col: max(0, cols / 2 - width / 2))
+        let b = Box.centred(height, width, rows: rows, cols: cols)
         style(.default)
         guard width >= 6 && height >= 3 else { return b }
         for i in 0..<height { boxRow(b, i, height, width) }
@@ -196,6 +196,23 @@ struct Box: Equatable {
     let col: Int
 
     func move(_ screen: inout Screen, _ r: Int, _ c: Int) { screen.move(row + r, col + c) }
+
+    /// Where Screen.box puts a box of this size.
+    static func centred(_ height: Int, _ width: Int, rows: Int, cols: Int) -> Box {
+        Box(row: max(0, rows / 2 - height / 2), col: max(0, cols / 2 - width / 2))
+    }
+
+    /// Screen cell (row, col) relative to the box, or nil when it lies outside it.
+    func cell(_ r: Int, _ c: Int, height: Int, width: Int) -> (r: Int, c: Int)? {
+        let rel = (r: r - row, c: c - col)
+        return (0..<height).contains(rel.r) && (0..<width).contains(rel.c) ? rel : nil
+    }
+
+    /// The key of the `<num>:<label>` tab drawn on the top border at box column (r, c), if any.
+    static func tabKey(_ tabs: [(col: Int, num: Int, label: String)], _ r: Int, _ c: Int) -> Key? {
+        guard r == 0, let tab = tabs.first(where: { (c - $0.col) >= 0 && c - $0.col < $0.label.count + 2 }) else { return nil }
+        return .char(Character(String(tab.num)))
+    }
 }
 
 // MARK: Colours

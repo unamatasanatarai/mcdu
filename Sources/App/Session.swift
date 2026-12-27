@@ -410,11 +410,61 @@ struct Session {
 
     /// A click at screen row `row`, column `col` (window coordinates): a button-bar button acts
     /// like its key; a listing row is selected, and a double click acts like Enter.
-    mutating func click(row: Int, col: Int, rows: Int, double: Bool) -> Effect? {
-        guard isBrowsing else { return nil }
+    mutating func click(row: Int, col: Int, rows: Int, cols: Int, double: Bool) -> Effect? {
+        guard isBrowsing else { return boxClick(row: row, col: col, rows: contentRows(rows), cols: cols) }
         if bar && row == rows - 1 { return ButtonBar.key(atColumn: col).flatMap { handleKey($0, rows: rows - 1) } }
         select(row: row, rows: contentRows(rows), double: double)
         return nil
+    }
+
+    /// A click with a box open acts like the key it stands for (§12.5).
+    private mutating func boxClick(row: Int, col: Int, rows: Int, cols: Int) -> Effect? {
+        if message != nil { return handleKey(.escape, rows: rows) }
+        let at = { (h: Int, w: Int) in Box.centred(h, w, rows: rows, cols: cols).cell(row, col, height: h, width: w) }
+        return boxKey(at).flatMap { handleKey($0, rows: rows) }
+    }
+
+    typealias BoxCell = (Int, Int) -> (r: Int, c: Int)?
+
+    /// The key for a click; `at` gives the box cell clicked for a box size, nil outside it.
+    private mutating func boxKey(_ at: BoxCell) -> Key? {
+        switch mode {
+        case .help: return Self.inside(at(HelpOverlay.height, HelpOverlay.width)) { Box.tabKey(HelpOverlay.tabs, $0, $1) }
+        case .info(let info): return Self.inside(at(info.height, InfoOverlay.width), info.tabKey)
+        case .quit: return Self.inside(at(QuitOverlay.height, QuitOverlay.width), QuitOverlay.key)
+        default: return deleteBoxKey(at)
+        }
+    }
+
+    /// Inside a box, the key of what was clicked (if anything); outside it, Esc.
+    private static func inside(_ cell: (r: Int, c: Int)?, _ key: (Int, Int) -> Key?) -> Key? {
+        guard let cell = cell else { return .escape }
+        return key(cell.r, cell.c)
+    }
+
+    private mutating func deleteBoxKey(_ at: BoxCell) -> Key? {
+        switch mode {
+        case .confirmDelete(var confirm):
+            return buttonKey(at(6, 60), DeleteConfirm.labels, outside: .escape) {
+                confirm.buttons.selected = $0
+                return .confirmDelete(confirm)
+            }
+        case .deleteError(var error):
+            return buttonKey(at(6, 60), DeleteError.labels, outside: nil) {
+                error.buttons.selected = $0
+                return .deleteError(error)
+            }
+        default: return nil
+        }
+    }
+
+    /// A click on a button selects it (the mode `selecting` returns) and stands for Enter.
+    private mutating func buttonKey(_ cell: (r: Int, c: Int)?, _ labels: [(Int, String)], outside: Key?,
+                                    _ selecting: (Int) -> Mode) -> Key? {
+        guard let cell = cell else { return outside }
+        guard let index = Buttons.index(labels, cell.r, cell.c) else { return nil }
+        mode = selecting(index)
+        return .enter
     }
 
     private mutating func select(row: Int, rows: Int, double: Bool) {

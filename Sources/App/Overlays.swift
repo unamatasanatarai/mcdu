@@ -45,11 +45,14 @@ struct HelpOverlay: Equatable {
         "##.#.##.#####..######.######",
     ]
 
+    static let height = 15, width = 60
+    static let tabs: [(col: Int, num: Int, label: String)] = [(30, 1, "Keys"), (39, 2, "Format"), (50, 3, "About")]
+
     func render(_ s: inout Screen) {
-        let box = s.box(15, 60, title: "mcdu help")
-        s.tab(box, col: 30, selected: tab == .keys, num: 1, label: "Keys")
-        s.tab(box, col: 39, selected: tab == .format, num: 2, label: "Format")
-        s.tab(box, col: 50, selected: tab == .about, num: 3, label: "About")
+        let box = s.box(Self.height, Self.width, title: "mcdu help")
+        for (t, item) in zip([Tab.keys, .format, .about], Self.tabs) {
+            s.tab(box, col: item.col, selected: tab == t, num: item.num, label: item.label)
+        }
         box.move(&s, 13, 42)
         Self.keyHint(&s, "Press ", "q", " to close")
         switch tab {
@@ -215,13 +218,21 @@ struct InfoOverlay: Equatable {
         return true
     }
 
+    /// The tabs a link entry shows.
+    static let tabs: [(col: Int, num: Int, label: String)] = [(width - 19, 1, "Info"), (width - 10, 2, "Links")]
+
+    /// The tab key under box cell (r, c); only link entries have tabs.
+    func tabKey(_ r: Int, _ c: Int) -> Key? {
+        entry.etype == .link ? Box.tabKey(Self.tabs, r, c) : nil
+    }
+
     var selectedLink: Node? { links.indices.contains(linksIndex) ? links[linksIndex] : nil }
 
     func render(_ s: inout Screen, si: Bool, separator: String) {
         let box = s.box(height, Self.width, title: "Item info")
         if entry.etype == .link {
-            s.tab(box, col: Self.width - 19, selected: tab == .info, num: 1, label: "Info")
-            s.tab(box, col: Self.width - 10, selected: tab == .links, num: 2, label: "Links")
+            s.tab(box, col: Self.tabs[0].col, selected: tab == .info, num: 1, label: "Info")
+            s.tab(box, col: Self.tabs[1].col, selected: tab == .links, num: 2, label: "Links")
         }
         var row = 2
         if tab == .info {
@@ -363,8 +374,15 @@ struct InfoText {
 // MARK: Quit and message
 
 enum QuitOverlay {
+    static let height = 4, width = 22
+
+    /// `y` and `N` in "Really quit? (y/N)" at box row 2.
+    static func key(_ r: Int, _ c: Int) -> Key? {
+        [16: Key.char("y"), 18: .char("n")][r == 2 ? c : -1]
+    }
+
     static func render(_ s: inout Screen) {
-        let box = s.box(4, 22, title: "Confirm quit")
+        let box = s.box(height, width, title: "Confirm quit")
         box.move(&s, 2, 2)
         s.addstr("Really quit? (")
         s.style(.key)
@@ -504,6 +522,12 @@ struct Buttons: Equatable {
         return true
     }
 
+    /// The button whose label covers box cell (r, c); the labels sit on row 4.
+    static func index(_ labels: [(Int, String)], _ r: Int, _ c: Int) -> Int? {
+        guard r == 4 else { return nil }
+        return labels.firstIndex { c >= $0.0 && c < $0.0 + $0.1.count }
+    }
+
     func draw(_ s: inout Screen, _ box: Box, _ labels: [(Int, String)]) {
         for (i, label) in labels.enumerated() {
             box.move(&s, 4, label.0)
@@ -519,6 +543,7 @@ struct DeleteConfirm: Equatable {
     let next: Node?
     /// yes, no, don't ask me again; ncdu starts on "no".
     var buttons = Buttons(selected: 1)
+    static let labels = [(15, "yes"), (25, "no"), (31, "don't ask me again")]
 
     func render(_ s: inout Screen, command: String) {
         let box = s.box(6, 60, title: "Confirm delete")
@@ -536,7 +561,7 @@ struct DeleteConfirm: Equatable {
             box.move(&s, 2, 4)
             s.addstr("on \"" + Format.shorten(Format.display(node.name), 50) + "\"")
         }
-        buttons.draw(&s, box, [(15, "yes"), (25, "no"), (31, "don't ask me again")])
+        buttons.draw(&s, box, Self.labels)
     }
 }
 
@@ -546,6 +571,7 @@ struct DeleteError: Equatable {
     let code: Int32
     /// abort, ignore, ignore all.
     var buttons = Buttons(selected: 0)
+    static let labels = [(14, "abort"), (23, "ignore"), (33, "ignore all")]
 
     func render(_ s: inout Screen) {
         let box = s.box(6, 60, title: "Error")
@@ -553,7 +579,7 @@ struct DeleteError: Equatable {
         s.addstr("Error deleting " + Format.shorten(Format.display(path), 41))
         box.move(&s, 2, 4)
         s.addstr(Format.errorString(code))
-        buttons.draw(&s, box, [(14, "abort"), (23, "ignore"), (33, "ignore all")])
+        buttons.draw(&s, box, Self.labels)
     }
 }
 

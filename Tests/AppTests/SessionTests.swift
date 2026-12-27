@@ -241,23 +241,24 @@ extension SessionTests {
             try expectEqual(Session.listingIndex(row: 1, rows: 24, top: 0), nil)
             try expectEqual(Session.listingIndex(row: 23, rows: 24, top: 0), nil)
             try expectEqual(Session.listingIndex(row: 5, rows: 24, top: 2), 5)
-            _ = s.click(row: 4, col: 20, rows: 24, double: false)
+            _ = s.click(row: 4, col: 20, rows: 24, cols: 80, double: false)
             try expectEqual(s.browser.selected?.name, "empty")
-            _ = s.click(row: 9, col: 20, rows: 24, double: false)                 // below the last item
+            _ = s.click(row: 9, col: 20, rows: 24, cols: 80, double: false)                 // below the last item
             try expectEqual(s.browser.selected?.name, "empty")
             s.scroll(lines: 2, rows: 24)
             try expectEqual(s.browser.selected?.name, "big")
             s.scroll(lines: -1, rows: 24)
             try expectEqual(s.browser.selected?.name, "a.bin")
-            _ = s.click(row: 2, col: 20, rows: 24, double: true)
+            _ = s.click(row: 2, col: 20, rows: 24, cols: 80, double: true)
             try expectEqual(s.browser.path, "/tmp/demo/big")
             try expectEqual(s.browser.views["/tmp/demo"]?.selected, "big")
             s.showHelp()
-            _ = s.click(row: 3, col: 20, rows: 24, double: false)
+            _ = s.click(row: 8, col: 20, rows: 24, cols: 80, double: false)  // inside the help box
             s.scroll(lines: -1, rows: 24)
-            try expectEqual(s.browser.selected, nil)                 // still the parent row
-            s.showHelp()
             try expectEqual(s.mode, .help(HelpOverlay()))
+            _ = s.click(row: 3, col: 20, rows: 24, cols: 80, double: false)  // outside: closes, selects nothing
+            try expectEqual(s.mode, .browser)
+            try expectEqual(s.browser.selected, nil)                 // still the parent row
         }
         t("Copy Path and Export availability") {
             var s = session(BrowserTests.demo())
@@ -310,15 +311,15 @@ extension SessionTests {
             try expect(lines[23].hasPrefix("i Info  d Delete  r Refresh"))
             try expect(lines[23].contains("(75%)"))
             try expectEqual(s.contentRows(24), 23)
-            try expectEqual(s.click(row: 23, col: 2, rows: 24, double: false), nil)
+            try expectEqual(s.click(row: 23, col: 2, rows: 24, cols: 80, double: false), nil)
             guard case .info = s.mode else { return try expect(false, "Info button") }
-            try expectEqual(s.click(row: 23, col: 20, rows: 24, double: false), nil)   // ignored under the box
+            try expectEqual(s.click(row: 23, col: 20, rows: 24, cols: 80, double: false), nil)   // ignored under the box
             _ = s.handle(.escape, rows: 24)
             try expectEqual(s.mode, .browser)
-            try expectEqual(s.click(row: 23, col: 20, rows: 24, double: false), .refresh(s.browser.dir))
+            try expectEqual(s.click(row: 23, col: 20, rows: 24, cols: 80, double: false), .refresh(s.browser.dir))
             s.scanFinished(.success(BrowserTests.demo()), path: "/tmp/demo")
-            try expectEqual(s.click(row: 23, col: 7, rows: 24, double: false), nil)    // the gap
-            _ = s.click(row: 23, col: 10, rows: 24, double: false)
+            try expectEqual(s.click(row: 23, col: 7, rows: 24, cols: 80, double: false), nil)    // the gap
+            _ = s.click(row: 23, col: 10, rows: 24, cols: 80, double: false)
             guard case .confirmDelete = s.mode else { return try expect(false, "Delete button") }
             _ = s.handle(.escape, rows: 24)
             try expectEqual(s.mode, .browser)
@@ -348,6 +349,65 @@ extension SessionTests {
             try expectEqual(HelpOverlay.link(in: lines[16], at: 5), nil)
             try expectEqual(HelpOverlay.link(in: lines[14], at: 25), nil)
             try expectEqual(HelpOverlay.link(in: "x", at: 9), nil)
+        }
+        t("clicks on boxes at 80×24 with the bar: tabs, y/N, buttons, inside and outside") {
+            var s = session(BrowserTests.demo()) { $0.confirmQuit = true }
+            s.bar = true                                              // boxes centre in 23 rows
+            func click(_ r: Int, _ c: Int) -> Effect? { s.click(row: r, col: c, rows: 24, cols: 80, double: false) }
+            _ = s.handle(.char("?"), rows: 24)                        // help box at row 4, column 10
+            _ = click(4, 10 + 39)                                     // "2:Format"
+            try expectEqual(s.mode, .help(HelpOverlay(tab: .format)))
+            _ = click(4, 10 + 38)                                     // the border between tabs
+            _ = click(10, 30)                                         // inside, nothing there
+            try expectEqual(s.mode, .help(HelpOverlay(tab: .format)))
+            _ = click(1, 1)
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.char("q"), rows: 24)                        // quit box at row 9, column 29
+            try expectEqual(click(11, 29 + 18), nil)                  // N
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.char("q"), rows: 24)
+            _ = click(11, 29 + 17)                                    // the slash
+            guard case .quit = s.mode else { return try expect(false, "quit box stays") }
+            _ = click(0, 0)
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.char("q"), rows: 24)
+            try expectEqual(click(11, 29 + 16), .close)               // y
+            let big = s.browser.selected!
+            _ = s.handle(.char("d"), rows: 24)                        // confirm box at row 8, column 10
+            _ = click(12, 10 + 30)                                    // between "no" and "don't ask"
+            guard case .confirmDelete(let c) = s.mode else { return try expect(false, "confirm stays") }
+            try expectEqual(c.buttons.selected, 1)
+            _ = click(20, 5)                                          // outside: cancel
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.char("d"), rows: 24)
+            _ = click(12, 10 + 26)                                    // "no"
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.char("d"), rows: 24)
+            try expectEqual(click(12, 10 + 15), .delete(big, next: s.browser.items[1]))   // "yes"
+            s.showDeleteError(path: "/big", code: EACCES)
+            try expectEqual(click(0, 0), nil)                         // outside: nothing
+            try expectEqual(click(12, 10 + 40), .deleteDecision(.ignoreAll))
+            s.showDeleteError(path: "/big", code: EACCES)
+            try expectEqual(click(12, 10 + 23), .deleteDecision(.ignore))
+            try expectEqual(click(12, 10 + 23), nil)                  // the deleting screen ignores clicks
+            s.deleteFinished(big, next: nil)
+            s.show(message: ["x"])
+            _ = click(12, 40)
+            try expectEqual(s.message, nil)
+        }
+        t("clicks on the info box's Info/Links tabs (link entries only)") {
+            var s = session(BrowserTests.demo())
+            _ = s.handle(.char("i"), rows: 24)
+            guard case .info(let info) = s.mode else { return try expect(false, "info") }
+            try expectEqual(info.tabKey(0, InfoOverlay.width - 9), nil)          // not a link entry
+            let link = Node(name: "l", etype: .link)
+            let linked = InfoOverlay(entry: link, root: s.browser.root)
+            try expectEqual(linked.tabKey(0, InfoOverlay.width - 19), .char("1"))
+            try expectEqual(linked.tabKey(0, InfoOverlay.width - 4), .char("2"))   // last cell of "2:Links"
+            try expectEqual(linked.tabKey(1, InfoOverlay.width - 4), nil)
+            try expectEqual(linked.tabKey(0, InfoOverlay.width - 3), nil)
+            _ = s.click(row: 0, col: 0, rows: 24, cols: 80, double: false)       // outside: closes
+            try expectEqual(s.mode, .browser)
         }
         t("Screen.paste copies into the top-left corner") {
             var small = Screen(rows: 1, cols: 3)

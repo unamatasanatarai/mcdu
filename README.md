@@ -35,7 +35,8 @@ universal binary (Apple Silicon and Intel) with no dependencies.
   - a Commander-style button bar (`i Info`, `d Delete`, `r Refresh`) with the disk's total size
     and usage;
   - mouse: click to select, double-click to enter a folder, scroll wheel, clickable buttons and
-    About links;
+    About links, and clicks on the boxes (yes/no/… buttons, `y`/`N`, tabs; a click outside a box
+    closes it);
   - `Esc` closes the info and delete boxes;
   - several windows at once, Open… / Open Export… / Export…, Copy Path, font size, Dock drop;
   - `b` opens the folder in Terminal, and the window remembers its size.
