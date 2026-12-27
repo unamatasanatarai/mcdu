@@ -120,6 +120,18 @@ struct HelpOverlay: Equatable {
         s.addstr("Behaviour cloned from ncdu by Yorhel")
         box.move(&s, 10, 16)
         s.addstr("https://dev.yorhel.nl/ncdu")
+        box.move(&s, 11, 10)
+        s.addstr(AppConfig.repositoryURL)
+    }
+
+    /// The URL under column `col` of a screen line, for clicks in the About tab.
+    static func link(in line: String, at col: Int) -> String? {
+        let chars = Array(line)
+        guard chars.indices.contains(col), chars[col] != " " else { return nil }
+        let start = chars[..<col].lastIndex(of: " ").map { $0 + 1 } ?? 0
+        let end = chars[col...].firstIndex(of: " ") ?? chars.count
+        let word = String(chars[start..<end])
+        return word.hasPrefix("https://") ? word : nil
     }
 
     private static let tabKeys: [Key: (Tab) -> Tab] = [
@@ -552,5 +564,72 @@ enum DeletingOverlay {
         s.addstr(Format.shorten(Format.display(path), 56))
         box.move(&s, 4, 41)
         HelpOverlay.keyHint(&s, "Press ", "q", " to abort")
+    }
+}
+
+// MARK: Button bar and disk line (SPEC.md §12.7)
+
+/// The size of the volume holding the scanned directory.
+struct DiskSpace: Equatable {
+    var total: UInt64
+    var free: UInt64
+
+    var used: UInt64 { total - min(total, free) }
+    var percentUsed: Int { total == 0 ? 0 : Int((Double(used) * 100 / Double(total)).rounded()) }
+
+    /// statfs(2) of `path`; nil when it fails (an import from another machine).
+    static func of(_ path: String) -> DiskSpace? {
+        var fs = statfs()
+        guard statfs(path, &fs) == 0 else { return nil }
+        let block = UInt64(fs.f_bsize)
+        return DiskSpace(total: UInt64(fs.f_blocks) * block, free: UInt64(fs.f_bavail) * block)
+    }
+
+    func text(si: Bool) -> String {
+        let size = { (v: UInt64) in Format.sizeString(v, si: si).trimmingCharacters(in: .whitespaces) }
+        return "Disk size: \(size(total))   Used: \(size(used)) (\(percentUsed)%)"
+    }
+}
+
+/// The window's last row: `i`/`d`/`r` buttons on the left, the disk line on the right.
+enum ButtonBar {
+    static let buttons: [(key: Character, label: String)] = [("i", "Info"), ("d", "Delete"), ("r", "Refresh")]
+
+    /// Each button's columns (key + " label ") and its key.
+    static var spans: [(columns: Range<Int>, key: Key)] {
+        var col = 0
+        return buttons.map { button in
+            let span = col..<(col + button.label.count + 3)
+            col = span.upperBound + 1
+            return (span, Key.char(button.key))
+        }
+    }
+
+    static func key(atColumn col: Int) -> Key? {
+        spans.first { $0.columns.contains(col) }?.key
+    }
+
+    static func render(_ s: inout Screen, disk: DiskSpace?, si: Bool) {
+        let row = s.rows - 1
+        s.move(row, 0)
+        s.style(.hd)
+        s.hline(" ", s.cols)
+        for (button, span) in zip(buttons, spans) {
+            s.move(row, span.columns.lowerBound)
+            s.style(.keyHd)
+            s.addstr(String(button.key))
+            s.style(.sel)
+            s.addstr(" \(button.label) ")
+        }
+        drawDisk(&s, row, disk, si: si)
+    }
+
+    private static func drawDisk(_ s: inout Screen, _ row: Int, _ disk: DiskSpace?, si: Bool) {
+        guard let text = disk?.text(si: si) else { return }
+        let start = s.cols - 1 - text.count
+        guard start >= (spans.last?.columns.upperBound ?? 0) + 2 else { return }
+        s.move(row, start)
+        s.style(.hd)
+        s.addstr(text)
     }
 }

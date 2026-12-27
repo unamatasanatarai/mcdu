@@ -40,6 +40,11 @@ struct Session {
     private(set) var scanTarget: Node?
     /// "ignore all" was chosen in a deletion error box (ncdu keeps it for the session).
     private(set) var ignoreDeleteErrors = false
+    /// The window's button bar and disk line take the last row (SPEC.md §12.7). Off in tests and
+    /// screen parity, so the ncdu screen gets every row.
+    var bar = false
+    /// The volume of the scanned directory, for the disk line.
+    var disk: DiskSpace?
 
     init(browser: Browser) {
         self.browser = browser
@@ -57,7 +62,17 @@ struct Session {
 
     // MARK: Keys
 
+    /// A key, with `rows` the window's height.
     mutating func handle(_ key: Key, rows: Int) -> Effect? {
+        handleKey(key, rows: contentRows(rows))
+    }
+
+    /// The rows left for the ncdu screen.
+    func contentRows(_ rows: Int) -> Int {
+        bar ? max(0, rows - 1) : rows
+    }
+
+    private mutating func handleKey(_ key: Key, rows: Int) -> Effect? {
         if message != nil {
             message = nil
             return nil
@@ -111,7 +126,9 @@ struct Session {
         return passToBrowser(key, rows: rows)
     }
 
-    private static let infoCloseKeys: Set<Key> = [.char("i"), .char("q")]
+    private static let infoCloseKeys: Set<Key> = [.char("i"), .char("q"), .escape]
+    /// `q`, and `Esc` (an mcdu addition), cancel the delete confirm and error boxes.
+    private static let cancelKeys: Set<Key> = [.char("q"), .escape]
 
     /// The Info/Links tab keys, which only link entries have.
     private mutating func switchTab(_ key: Key, _ info: InfoOverlay) -> Bool {
@@ -282,7 +299,7 @@ struct Session {
             mode = .confirmDelete(confirm)
             return nil
         }
-        if key == .char("q") {
+        if Self.cancelKeys.contains(key) {
             mode = .browser
             return nil
         }
@@ -320,7 +337,7 @@ struct Session {
             mode = .deleteError(error)
             return nil
         }
-        guard key == .char("q") || key == .enter else { return nil }
+        guard Self.cancelKeys.contains(key) || key == .enter else { return nil }
         let decision = key == .enter ? Self.decisions[error.buttons.selected] : .abort
         if decision == .ignoreAll { ignoreDeleteErrors = true }
         mode = .deleting(error.path)
@@ -391,13 +408,21 @@ struct Session {
         mode = .help(HelpOverlay())
     }
 
-    /// A click on screen row `row`: selects that listing row; a double click acts like Enter.
-    mutating func click(row: Int, rows: Int, double: Bool) {
-        guard isBrowsing, let index = Self.listingIndex(row: row, rows: rows, top: browser.top),
+    /// A click at screen row `row`, column `col` (window coordinates): a button-bar button acts
+    /// like its key; a listing row is selected, and a double click acts like Enter.
+    mutating func click(row: Int, col: Int, rows: Int, double: Bool) -> Effect? {
+        guard isBrowsing else { return nil }
+        if bar && row == rows - 1 { return ButtonBar.key(atColumn: col).flatMap { handleKey($0, rows: rows - 1) } }
+        select(row: row, rows: contentRows(rows), double: double)
+        return nil
+    }
+
+    private mutating func select(row: Int, rows: Int, double: Bool) {
+        guard let index = Self.listingIndex(row: row, rows: rows, top: browser.top),
               index < browser.items.count else { return }
         _ = browser.select(browser.items[index])
         browser.saveView()                                      // as after a key, before Enter leaves
-        if double { _ = handle(.enter, rows: rows) }
+        if double { _ = handleKey(.enter, rows: rows) }
     }
 
     /// The listing index shown on screen row `row`, or nil for the header, path and footer rows.
@@ -409,7 +434,7 @@ struct Session {
     /// The scroll wheel: one row per line, up for positive `lines`.
     mutating func scroll(lines: Int, rows: Int) {
         guard isBrowsing else { return }
-        for _ in 0..<abs(lines) { _ = handle(lines > 0 ? .up : .down, rows: rows) }
+        for _ in 0..<abs(lines) { _ = handleKey(lines > 0 ? .up : .down, rows: contentRows(rows)) }
     }
 
     // MARK: Rendering
@@ -418,6 +443,14 @@ struct Session {
     /// (ncdu erases the screen while scanning and deleting). `scan` is the running scan's progress.
     mutating func render(rows: Int, cols: Int, separator: String = Format.groupingSeparator,
                          scan: ScanProgress.Snapshot = ScanProgress.Snapshot()) -> Screen {
+        guard bar else { return renderContent(rows: rows, cols: cols, separator: separator, scan: scan) }
+        var s = Screen(rows: rows, cols: cols)
+        s.paste(renderContent(rows: contentRows(rows), cols: cols, separator: separator, scan: scan))
+        ButtonBar.render(&s, disk: disk, si: browser.options.si)
+        return s
+    }
+
+    private mutating func renderContent(rows: Int, cols: Int, separator: String, scan: ScanProgress.Snapshot) -> Screen {
         var s = Screen(rows: rows, cols: cols)
         let o = browser.options
         switch mode {

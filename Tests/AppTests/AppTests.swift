@@ -156,11 +156,11 @@ enum AppTests {
             try expectEqual(board.string(forType: .string), "/tmp/demo/big")
             let copy = NSMenuItem(title: "", action: #selector(WindowController.copyPath(_:)), keyEquivalent: "")
             try expect(wc.validateMenuItem(copy))
-            wc.click(row: 3, double: false)
+            wc.click(row: 3, col: 20, double: false)
             try expectEqual(wc.session.browser.selected?.name, "a.bin")
             wc.scroll(lines: 1)
             try expectEqual(wc.session.browser.selected?.name, "big")
-            wc.click(row: 2, double: true)
+            wc.click(row: 2, col: 20, double: true)
             try expectEqual(wc.session.browser.path, "/tmp/demo/big")
             wc.showHelp(nil)
             try expect(wc.grid.screen.lines.contains { $0.contains("mcdu help") })
@@ -176,6 +176,23 @@ enum AppTests {
             try expect(busy.window.attachedSheet == nil)
             TaskTests.wait { !busy.isBusy }
             busy.window.close()
+            var opened: [URL] = []
+            wc.openURL = { opened.append($0) }
+            wc.key(.char("x"))                                      // close help
+            wc.key(.char("?"))
+            wc.key(.char("3"))
+            let row = try wc.grid.screen.lines.firstIndex { $0.contains("github.com") }.unwrap()
+            let col = try wc.grid.screen.lines[row].range(of: "https://github").map { wc.grid.screen.lines[row].distance(from: wc.grid.screen.lines[row].startIndex, to: $0.lowerBound) }.unwrap()
+            wc.click(row: row, col: col + 3, double: false)
+            try expectEqual(opened, [URL(string: AppConfig.repositoryURL)!])
+            wc.click(row: row, col: 1, double: false)                // not on the link
+            try expectEqual(opened.count, 1)
+            wc.key(.char("x"))
+            try expect(wc.grid.screen.lines.last?.hasPrefix("i Info  d Delete  r Refresh") == true)
+            wc.key(.down)                                           // off the /.. row: i needs an item
+            wc.click(row: wc.grid.grid.rows - 1, col: 1, double: false)
+            guard case .info = wc.session.mode else { return try expect(false, "Info button") }
+            wc.key(.escape)
             wc.setFontSize(20)
             try expectEqual(wc.grid.fontSize, 20)
             try withTempDir { dir in

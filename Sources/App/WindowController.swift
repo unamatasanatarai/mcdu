@@ -13,6 +13,7 @@ final class WindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var deleteFS = DeleteFS.real
     var runCommand: ([String], [String: String]) -> CommandResult = Command.run
     var pasteboard = NSPasteboard.general
+    var openURL: (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
 
     /// The first window remembers its frame under this name; later ones cascade from it.
     static let autosaveName = "mcdu.main"
@@ -32,6 +33,8 @@ final class WindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
         window = NSWindow(contentRect: NSRect(origin: .zero, size: grid.size(rows: 30, cols: 100)),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         self.session = session
+        self.session.bar = true
+        self.session.disk = DiskSpace.of(session.browser.root.name)
         super.init()
         window.title = AppConfig.displayName
         window.isReleasedWhenClosed = false
@@ -41,7 +44,7 @@ final class WindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
         window.delegate = self
         grid.onResize = { [weak self] _, _ in self?.redraw() }
         grid.onKey = { [weak self] key in self?.key(key) }
-        grid.onClick = { [weak self] row, double in self?.click(row: row, double: double) }
+        grid.onClick = { [weak self] row, col, double in self?.click(row: row, col: col, double: double) }
         grid.onScroll = { [weak self] lines in self?.scroll(lines: lines) }
         window.center()
         if autosave && !window.setFrameAutosaveName(Self.autosaveName) { cascade() }
@@ -73,9 +76,20 @@ final class WindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
         redraw()
     }
 
-    func click(row: Int, double: Bool) {
-        session.click(row: row, rows: grid.grid.rows, double: double)
+    /// A click: a link in the help's About tab opens in the browser; anything else goes to the
+    /// session (listing rows, button-bar buttons).
+    func click(row: Int, col: Int, double: Bool) {
+        if let url = aboutLink(row: row, col: col) {
+            openURL(url)
+        } else if let effect = session.click(row: row, col: col, rows: grid.grid.rows, double: double) {
+            perform(effect)
+        }
         redraw()
+    }
+
+    private func aboutLink(row: Int, col: Int) -> URL? {
+        guard case .help(let help) = session.mode, help.tab == .about, grid.screen.lines.indices.contains(row) else { return nil }
+        return HelpOverlay.link(in: grid.screen.lines[row], at: col).flatMap { URL(string: $0) }
     }
 
     func scroll(lines: Int) {
@@ -129,7 +143,9 @@ final class WindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
         timer?.invalidate()
         timer = nil
         job = nil
-        if let effect = apply(&session) { perform(effect) }
+        let effect = apply(&session)
+        session.disk = DiskSpace.of(session.browser.root.name)
+        if let effect = effect { perform(effect) }
         redraw()
     }
 

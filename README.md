@@ -31,9 +31,16 @@ universal binary (Apple Silicon and Intel) with no dependencies.
   error boxes.
 - **JSON export and import** in ncdu's format. Use `-o` headless from the command line, `-f`
   to browse an export, or the File menu.
-- **Mac additions:** several windows at once, Open… / Open Export… / Export…, Copy Path, font
-  size, mouse selection and scrolling, Dock drop, `b` opens the folder in Terminal, and the
-  window remembers its size. None of these change any keyboard behaviour.
+- **Mac additions:**
+  - a Commander-style button bar (`i Info`, `d Delete`, `r Refresh`) with the disk's total size
+    and usage;
+  - mouse: click to select, double-click to enter a folder, scroll wheel, clickable buttons and
+    About links;
+  - `Esc` closes the info and delete boxes;
+  - several windows at once, Open… / Open Export… / Export…, Copy Path, font size, Dock drop;
+  - `b` opens the folder in Terminal, and the window remembers its size.
+
+  Apart from `Esc`, none of these change ncdu's keyboard behaviour.
 
 ## Usage
 
@@ -70,6 +77,7 @@ scripts also need `ncdu` and `tmux`.
 | `make crap-baseline` | Regenerate `tools/crap/baseline.{json,html}` |
 | `scripts/parity.sh [flags]` | Compare scan and import exports with ncdu's on the fixture tree |
 | `scripts/screen_parity.sh` | Compare rendered screens with the real ncdu's (ncdu runs off-screen in tmux) |
+| `swiftc -o /tmp/gen scripts/generate_icon.swift && /tmp/gen` | Redraw `Resources/AppIcon.png` (offscreen) |
 | `make clean` | Remove build output |
 
 The code is plain AppKit compiled with `swiftc`. There's no Xcode project and no dependencies.

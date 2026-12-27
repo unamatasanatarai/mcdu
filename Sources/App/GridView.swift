@@ -25,8 +25,8 @@ final class GridView: NSView {
     var onKey: ((Key) -> Void)?
     /// Called when the number of rows or columns changes.
     var onResize: ((Int, Int) -> Void)?
-    /// Called with the clicked row and whether it was a double click.
-    var onClick: ((Int, Bool) -> Void)?
+    /// Called with the clicked row and column and whether it was a double click.
+    var onClick: ((Int, Int, Bool) -> Void)?
     /// Called with whole lines of scroll-wheel movement (positive = up).
     var onScroll: ((Int) -> Void)?
     private var scrollCarry: CGFloat = 0
@@ -281,6 +281,10 @@ final class GridView: NSView {
         Int((y / cell.height).rounded(.down))
     }
 
+    static func column(at x: CGFloat, cell: NSSize) -> Int {
+        Int((x / cell.width).rounded(.down))
+    }
+
     /// Whole lines in a scroll delta. Trackpads report points, so they count in cell heights;
     /// the remainder carries over to the next event.
     static func scrollLines(_ delta: CGFloat, precise: Bool, cellHeight: CGFloat, carry: inout CGFloat) -> Int {
@@ -292,7 +296,7 @@ final class GridView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        onClick?(Self.row(at: point.y, cell: cellSize), event.clickCount >= 2)
+        onClick?(Self.row(at: point.y, cell: cellSize), Self.column(at: point.x, cell: cellSize), event.clickCount >= 2)
     }
 
     override func scrollWheel(with event: NSEvent) {

@@ -114,6 +114,13 @@ struct Screen: Equatable {
 
     private func inside(_ r: Int, _ c: Int) -> Bool { r >= 0 && r < rows && c >= 0 && c < cols }
 
+    /// Copies `other` into the top-left corner (the ncdu screen above the window's button bar).
+    mutating func paste(_ other: Screen) {
+        for r in 0..<min(rows, other.rows) {
+            for c in 0..<min(cols, other.cols) { set(r, c, other[r, c]) }
+        }
+    }
+
     private mutating func set(_ r: Int, _ c: Int, _ cell: Cell) {
         if inside(r, c) { cells[r * cols + c] = cell }
     }

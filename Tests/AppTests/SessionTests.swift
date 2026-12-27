@@ -36,6 +36,7 @@ enum SessionTests {
         quitAndMessage(t)
         routing(t)
         mouseAndMenus(t)
+        additions(t)
     }
 
     static func help(_ t: TestRunner) {
@@ -240,19 +241,19 @@ extension SessionTests {
             try expectEqual(Session.listingIndex(row: 1, rows: 24, top: 0), nil)
             try expectEqual(Session.listingIndex(row: 23, rows: 24, top: 0), nil)
             try expectEqual(Session.listingIndex(row: 5, rows: 24, top: 2), 5)
-            s.click(row: 4, rows: 24, double: false)
+            _ = s.click(row: 4, col: 20, rows: 24, double: false)
             try expectEqual(s.browser.selected?.name, "empty")
-            s.click(row: 9, rows: 24, double: false)                 // below the last item
+            _ = s.click(row: 9, col: 20, rows: 24, double: false)                 // below the last item
             try expectEqual(s.browser.selected?.name, "empty")
             s.scroll(lines: 2, rows: 24)
             try expectEqual(s.browser.selected?.name, "big")
             s.scroll(lines: -1, rows: 24)
             try expectEqual(s.browser.selected?.name, "a.bin")
-            s.click(row: 2, rows: 24, double: true)
+            _ = s.click(row: 2, col: 20, rows: 24, double: true)
             try expectEqual(s.browser.path, "/tmp/demo/big")
             try expectEqual(s.browser.views["/tmp/demo"]?.selected, "big")
             s.showHelp()
-            s.click(row: 3, rows: 24, double: false)
+            _ = s.click(row: 3, col: 20, rows: 24, double: false)
             s.scroll(lines: -1, rows: 24)
             try expectEqual(s.browser.selected, nil)                 // still the parent row
             s.showHelp()
@@ -272,6 +273,88 @@ extension SessionTests {
             try expect(!s.isBrowsing)
             let scanning = Session.scanning("/x", options: Options())
             try expect(scanning.exportable == nil)
+        }
+    }
+}
+
+extension SessionTests {
+    static func additions(_ t: TestRunner) {
+        t("button bar: buttons, styles and the disk line (80 columns)") {
+            try expectEqual(ButtonBar.spans.map { $0.columns }, [0..<7, 8..<17, 18..<28])
+            try expectEqual(ButtonBar.key(atColumn: 3), .char("i"))
+            try expectEqual(ButtonBar.key(atColumn: 7), nil)
+            try expectEqual(ButtonBar.key(atColumn: 27), .char("r"))
+            let disk = DiskSpace(total: 500 << 30, free: 150 << 30)
+            try expectEqual(disk.used, 350 << 30)
+            try expectEqual(disk.percentUsed, 70)
+            var s = Screen(rows: 2, cols: 80)
+            ButtonBar.render(&s, disk: disk, si: false)
+            try expectEqual(s.lines[1], "i Info  d Delete  r Refresh        Disk size: 500.0 GiB   Used: 350.0 GiB (70%) ")
+            try expectEqual(s.lines[1].count, 80)                    // ends one column before the edge
+            try expectEqual([s[1, 0].style, s[1, 1].style, s[1, 7].style, s[1, 8].style, s[1, 40].style, s[1, 79].style],
+                            [.keyHd, .sel, .hd, .keyHd, .hd, .hd])
+            var narrow = Screen(rows: 1, cols: 60)
+            ButtonBar.render(&narrow, disk: disk, si: false)
+            try expect(!narrow.lines[0].contains("Disk"))
+            try expectEqual(DiskSpace(total: 0, free: 5).percentUsed, 0)
+            try expectEqual(DiskSpace(total: 4, free: 5).used, 0)
+            try expect(DiskSpace.of("/") != nil)
+            try expect(DiskSpace.of("/nonexistent-mcdu-path") == nil)
+        }
+        t("with the bar the ncdu screen keeps rows − 1, and bar clicks act like keys") {
+            var s = session(BrowserTests.demo())
+            s.bar = true
+            s.disk = DiskSpace(total: 100 << 30, free: 25 << 30)
+            let lines = s.render(rows: 24, cols: 80, separator: ",").lines
+            try expect(lines[22].hasPrefix("*Total disk usage:"), lines[22])
+            try expect(lines[23].hasPrefix("i Info  d Delete  r Refresh"))
+            try expect(lines[23].contains("(75%)"))
+            try expectEqual(s.contentRows(24), 23)
+            try expectEqual(s.click(row: 23, col: 2, rows: 24, double: false), nil)
+            guard case .info = s.mode else { return try expect(false, "Info button") }
+            try expectEqual(s.click(row: 23, col: 20, rows: 24, double: false), nil)   // ignored under the box
+            _ = s.handle(.escape, rows: 24)
+            try expectEqual(s.mode, .browser)
+            try expectEqual(s.click(row: 23, col: 20, rows: 24, double: false), .refresh(s.browser.dir))
+            s.scanFinished(.success(BrowserTests.demo()), path: "/tmp/demo")
+            try expectEqual(s.click(row: 23, col: 7, rows: 24, double: false), nil)    // the gap
+            _ = s.click(row: 23, col: 10, rows: 24, double: false)
+            guard case .confirmDelete = s.mode else { return try expect(false, "Delete button") }
+            _ = s.handle(.escape, rows: 24)
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.end, rows: 24)
+            try expectEqual(s.browser.selected?.name, "empty")
+        }
+        t("Esc closes the info box and the delete boxes; the error box treats it as abort") {
+            var s = session(BrowserTests.demo()) { $0.confirmDelete = false }
+            _ = s.handle(.char("i"), rows: 24)
+            _ = s.handle(.escape, rows: 24)
+            try expectEqual(s.mode, .browser)
+            _ = s.handle(.char("d"), rows: 24)
+            s.showDeleteError(path: "/big", code: EACCES)
+            _ = s.handle(.right, rows: 24)
+            try expectEqual(s.handle(.escape, rows: 24), .deleteDecision(.abort))
+        }
+        t("the About tab shows both links; a URL is found under the click") {
+            var s = session()
+            _ = s.handle(.char("?"), rows: 24)
+            _ = s.handle(.char("3"), rows: 24)
+            let lines = s.render(rows: 24, cols: 80, separator: ",").lines.map {
+                $0.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+            }
+            try expectEqual(lines[15], "          │               https://dev.yorhel.nl/ncdu                 │")
+            try expectEqual(lines[16], "          │         https://github.com/unamatasanatarai/mcdu         │")
+            try expectEqual(HelpOverlay.link(in: lines[16], at: 30), "https://github.com/unamatasanatarai/mcdu")
+            try expectEqual(HelpOverlay.link(in: lines[16], at: 5), nil)
+            try expectEqual(HelpOverlay.link(in: lines[14], at: 25), nil)
+            try expectEqual(HelpOverlay.link(in: "x", at: 9), nil)
+        }
+        t("Screen.paste copies into the top-left corner") {
+            var small = Screen(rows: 1, cols: 3)
+            small.addstr("abc")
+            var big = Screen(rows: 2, cols: 2)
+            big.paste(small)
+            try expectEqual(big.lines, ["ab", "  "])
         }
     }
 }

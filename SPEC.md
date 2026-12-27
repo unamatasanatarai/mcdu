@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.13** (2026-12-27)
+- Spec version: **1.14** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -116,6 +116,7 @@ Tests/AppTests/
 scripts/make_fixture.sh deterministic on-disk fixture tree for parity checks (§13.3)
 scripts/parity.sh       runs the §13.3 diff: `scripts/parity.sh [scan flags]`, exit 0 = identical
 scripts/screen_parity.sh compares rendered screens with ncdu's (ncdu in a detached tmux session)
+scripts/generate_icon.swift draws Resources/AppIcon.png (§12.8); `swiftc` it and run it offscreen
 ```
 
 Threading: the scanner and deleter run on a background `Thread`. They report progress through
@@ -588,6 +589,9 @@ Rules:
   addnum(items), all for the **current** directory. `M` is `*` when disk usage is the displayed
   size, else space. `N` is `*` when apparent size is displayed, else space. The active label uses
   bold_hd.
+- In the app window one more row follows below: the button bar with the disk line (§12.7). The
+  ncdu screen above uses `rows − 1` rows, so everything in §10 and §11 applies to that
+  height (overlays are centred in it).
 
 ### 10.2 Listing contents
 
@@ -736,6 +740,8 @@ with `q` in key style.
   ```
   (letters m c d u.) At column 43: `MacOS` (row 3), `Disk` (4), `Usage` (5), version in num style
   (7). At (9,11): `Behaviour cloned from ncdu by Yorhel`. At (10,16): `https://dev.yorhel.nl/ncdu`.
+  At (11,10): the mcdu repository, `https://github.com/unamatasanatarai/mcdu`. Clicking either
+  link opens it in the browser (§12.5).
 - Keys: `1` `2` `3` choose a tab. `h`/`←` go to the previous tab, `l`/`→` to the next.
   `j`/space/`↓`/`PgDn` scroll down (Keys tab only, to at most 20−10). `k`/`↑`/`PgUp` scroll up.
   Any other key closes the help. Switching tabs or closing resets the scroll.
@@ -763,7 +769,7 @@ with `q` in key style.
 - Keys: `1`/`h`/`←` and `2`/`l`/`→` switch tabs (links only; on other entries these keys
   go to the browser, so `h`/`←` opens the parent). Cursor keys move the **browser**
   cursor (page `rows − 3`) and the info box follows the new selection (closing on `/..`).
-  `i`/`q` close. Any other key is passed on to the browser handler; the box closes when that
+  `i`/`q`/`Esc` close (`Esc` is an mcdu addition). Any other key is passed on to the browser handler; the box closes when that
   changes the directory or the hidden filter (`e`), or leaves the cursor on `/..`.
 
 ### 11.3 Quit confirm: box 4×22, title `Confirm quit`
@@ -822,7 +828,7 @@ The whole window shows an empty screen (default style) with the box on top. Box 
     uses sel style. **The initial selection is `no`.**
   - Keys: `h`/`←` select the previous button, `l`/`→` the next. `Enter` activates: yes →
     delete; no → cancel; don't ask → turn confirm-delete off for this session and delete. `q`
-    cancels. Other keys do nothing.
+    cancels, and so does `Esc` (mcdu addition). Other keys do nothing.
 - Progress box 6×60 titled `Deleting...` on an empty screen: ncdu's path (the parent without the
   root, `/`, the name: `/big` for a child of the root, `big/x.bin` below it) shortened to 56 at
   (2,2), and `Press q to abort` at (4,41). `q` stops after the current item.
@@ -835,7 +841,7 @@ The whole window shows an empty screen (default style) with the box on top. Box 
   error (it's expected).
 - Error box 6×60 titled `Error`: `Error deleting <path shortened to 41>` at (1,2), the reason at
   (2,4), and buttons `abort` (14), `ignore` (23), `ignore all` (33). Initial selection `abort`.
-  Keys as in the confirm box (`q` = abort). "ignore all" suppresses error boxes for the rest
+  Keys as in the confirm box (`q` and `Esc` = abort). "ignore all" suppresses error boxes for the rest
   of the window's life, like ncdu's session-wide flag. The error box is drawn on an empty
   screen.
 - `--delete-command CMD`: set `NCDU_DELETE_PATH=<abs path>` in the environment and run
@@ -918,7 +924,8 @@ Instead of a subshell (a window has no TTY), open the current directory in the t
 
 Events with ⌘ go to the menu. Events with ⌃ or ⌥ are ignored (ncdu doesn't use them).
 Mapping: arrows → up/down/left/right; Return/keypad Enter → `enter`; Delete (backspace) →
-`backspace`; Escape → `escape` (closes overlays like any "other key", no-op in the browser);
+`backspace`; Escape → `escape` (closes help, quit and message boxes like any "other key", and also the
+info box and the delete confirm/error boxes; no-op in the browser);
 PageUp/PageDown/Home/End → page/home/end; otherwise the first character of `characters`.
 
 ### 12.5 Mouse (mcdu additions; keyboard behaviour unchanged)
@@ -928,6 +935,32 @@ With no overlay open: a single click on a listing row selects it, a double click
 ignored while an overlay, task screen or message box is shown. A click saves the view like a
 key does, so a double click that enters a directory comes back to the clicked row. A trackpad's
 point deltas count in cell heights, with the remainder carried to the next event.
+A click on a button-bar button acts like its key (§12.7), with nothing open on top. In the help's
+About tab, a click on a URL opens it in the default browser (`NSWorkspace.open`).
+
+### 12.7 Button bar and disk line (mcdu addition)
+
+The window's last row, below ncdu's footer, is a Midnight/Total Commander style bar in `hd`
+style (filled with spaces):
+- From column 0, one button per key: the key in `key_hd`, then ` <label> ` in `sel` style, then
+  one `hd` space: `i Info `, `d Delete `, `r Refresh `. Clicking a button does what the key does
+  (including the "feature disabled" messages).
+- Right-aligned, ending one column before the edge: `Disk size: <size>   Used: <used> (<p>%)`
+  for the volume holding the scanned directory: `statfs` total = `f_blocks × f_bsize`,
+  used = total − `f_bavail × f_bsize`, p = used × 100 / total rounded. Sizes follow `--si`.
+  The disk line is left out when it doesn't fit after the buttons (with 2 columns to spare),
+  and when `statfs` fails (an import from another machine). It's read when the window opens and
+  again after every scan, refresh and deletion.
+- Tests and `scripts/screen_parity.sh` render the session without the bar, so ncdu's screens
+  still compare 1:1.
+
+### 12.8 App icon
+
+`Resources/AppIcon.png` (1024×1024) is drawn by `scripts/generate_icon.swift` with Core
+Graphics, offscreen. It's a Total Commander window in a macOS rounded square: a silver frame, a
+blue title bar reading `mcdu`, two navy panels of cyan and yellow file rows with ncdu `#` usage
+bars and a cyan cursor bar, and a grey function-key bar. The build turns it into
+`AppIcon.icns`.
 
 ### 12.6 Menus
 
@@ -1124,6 +1157,12 @@ hit-testing) pass.
 **Done when:** `-t 1/2/4/0` give identical totals on the fixture and on `~/Library`, and the
 progress box shows T thread lines.
 
+### S13 — mcdu additions (built before S12)
+The app icon (§12.8), the button bar and disk line (§12.7), `Esc` for the info and delete
+boxes (§11.2, §11.6), the repository link in the help's About tab and clickable links (§11.1,
+§12.5). **Done when:** tests cover the bar layout and clicks, the disk line, `Esc`, and links;
+screen parity still passes; the icon is generated and in the build.
+
 ### S12 — Release packaging
 `make dmg` produces a universal, signed DMG. README rewritten for mcdu. The §13.3 parity run is
 recorded in README. `VERSION` = `1.0.0`. **Done when:** all gates pass and the DMG installs and
@@ -1144,8 +1183,10 @@ Deliberate deviations (keep this list complete):
 6. **Sums saturate at UInt64.max** (ncdu: signed 63-bit clip). This only matters above 8 EiB.
 7. **Truncated number at end of input:** ncdu crashes on e.g. `[1,0,{"a":1` (it feeds back a
    byte past the end of its buffer); mcdu reports `invalid JSON` at that position.
-8. **mcdu additions:** mouse support, the menus in §12.6, font size, multiple windows, Copy Path.
-   None of them changes any keyboard behaviour.
+8. **mcdu additions:** mouse support, the menus in §12.6, font size, multiple windows, Copy Path,
+   the button bar and disk line (§12.7), the repository link in the help's About tab, and `Esc`
+   closing the info and delete boxes. Apart from `Esc` (a no-op there in ncdu), none of them
+   changes any keyboard behaviour.
 9. Config path is `~/.config/mcdu/config` / `/etc/mcdu.conf` (mcdu does not read ncdu's config).
 10. `q` closes the *window*. The app quits when the last window closes.
 11. **Colours come from ClassicCommander, not ncdu** (§9.4). `--color` takes ClassicCommander's
@@ -1188,6 +1229,10 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   box-drawing and block glyphs drawn as rectangles; other non-ASCII glyphs centred. The S6
   "aligned at three font sizes" check is automated: off-screen sRGB snapshots check that box
   lines have no gaps at 10, 13 and 24 pt.
+- **1.14 — 2026-12-27:** S13 (owner request): the app icon (§12.8), the button bar with `i`/`d`/
+  `r` buttons and the disk size/usage line (§12.7, §10.1), `Esc` closes the info box and the
+  delete confirm/error boxes (§11.2, §11.6, §12.4), the mcdu repository link in the help's
+  About tab and clickable links there (§11.1, §12.5), deviation 8 extended, the new step S13.
 - **1.13 — 2026-12-27:** README rewritten for mcdu with the parity record (S12's documentation
   part). The owner asked not to release yet, so the DMG, signing and VERSION 1.0.0 parts of
   S12 are still open.
