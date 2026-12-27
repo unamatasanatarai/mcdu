@@ -36,6 +36,7 @@ struct TestMain {
         ("Exclude", ExcludeTests.run),
         ("Scanner", ScannerTests.run),
         ("JSONExport", JSONExportTests.run),
+        ("JSONImport", JSONImportTests.run),
         ("Headless", HeadlessTests.run),
     ]
 }

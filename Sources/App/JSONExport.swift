@@ -26,7 +26,7 @@ final class OutputBuffer {
         if path == "-" { return OutputBuffer(fd: STDOUT_FILENO, ownsFD: false) }
         let fd = Darwin.open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o644)
         guard fd >= 0 else {
-            throw ExportError(message: "Error opening export file: \(String(cString: strerror(errno))).")
+            throw ExportError(message: "Error opening export file: \(Format.errorString(errno)).")
         }
         return OutputBuffer(fd: fd, ownsFD: true)
     }
@@ -40,7 +40,7 @@ final class OutputBuffer {
         var offset = 0
         while offset < buffer.count {
             let n = buffer[offset...].withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-            guard n > 0 else { throw ExportError(message: "Error writing to file: \(String(cString: strerror(errno))).") }
+            guard n > 0 else { throw ExportError(message: "Error writing to file: \(Format.errorString(errno)).") }
             offset += n
         }
         buffer.removeAll(keepingCapacity: true)

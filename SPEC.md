@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.4** (2026-12-27)
+- Spec version: **1.5** (2026-12-27)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -75,6 +75,13 @@ line), then write the code. A behaviour that isn't in this spec is a bug, in the
   line plus a body covering what, why, how, files, trade-offs and testing). Suggest a semver bump
   after each step.
 - `.gitignore` must stay macOS-aware (it already is; keep `.DS_Store`, `build/`, `.build/`, etc.).
+- **Error reasons:** every `<reason>` in a message is ncdu's wording for the errno
+  (`Format.errorString`): EACCES/EPERM `Access denied`, ENOENT `No such file or directory`,
+  ENOTDIR `Not a directory`, EISDIR `Is a directory`, ENAMETOOLONG `Filename too long`, ELOOP
+  `Symlink loop`, EIO `I/O error`, ENOMEM `Out of memory`, ENOSPC `No space left on device`,
+  EDQUOT `Disk quota exceeded`, EBUSY/ETXTBSY `File is busy`, ENOTEMPTY `Directory not empty`,
+  EFBIG `File too big`, EROFS `Read-only filesystem`, EMFILE `Process file descriptor limit
+  exceeded`, ENFILE `System file descriptor limit exceeded`; any other errno → `strerror(3)`.
 
 ## 3. Architecture and source layout
 
@@ -337,7 +344,7 @@ Errors: `Unrecognized option '<opt>'.`, `Multiple directories given, see mcdu -h
 `Unknown --shared-column option: <v>.`, `Unknown --color option: <v>.`),
 `Invalid number of threads: <v>.`, `Option '<opt>' requires an argument.`,
 `Option '<opt>' does not take an argument.` (for `--flag=value`), and for `-X`:
-`Error reading <file>: <reason>.` Options valid only on the command line (`-h -v -f -o`) are
+`Error reading excludes from <file>: <reason>.` Options valid only on the command line (`-h -v -f -o`) are
 `Unrecognized option` in a config file. If `-h`/`-v` appears, parsing stops there and the action
 wins over any later error.
 Launched from a terminal, errors go to stderr with exit code 1. Launched from the GUI, the same
@@ -380,18 +387,42 @@ key order:
 
 ### 8.2 Import (file → model)
 
-- A hand-written **streaming** byte parser (no `JSONSerialization`, which would need too much
-  memory for big files). Accepts any whitespace and any key order, ignores unknown keys, and
-  decodes all JSON escapes including `\uXXXX` surrogate pairs.
-- Requires major version `1`; any minor version is accepted. Otherwise:
-  `Error reading file '<f>': Unsupported format version.`.
-- Mapping: `read_error` on a dir → `err`, on a non-dir → `err` special;
-  `excluded`: `pattern`|`otherfs`|`kernfs` → that special; `frmlnk` (old ncdu 1.x macOS) → `otherfs`;
-  `hlnkc`:true → link (ino/nlink; nlink defaults to 2 if missing); `notreg` → nonreg;
-  `dsize`/512 rounded up → ownBlocks; extended keys are stored only when `-e` is given.
+A port of ncdu's own parser (`json_import.zig`), so the same files are accepted and rejected with
+the same messages:
+
+- **Opening** (`-f FILE`, `-` = stdin): open failure → `Error reading file '<f>': <reason>.`. The
+  first 8 bytes are read up front; fewer → `... : Unexpected end of file.`. A binary export
+  (signature `\xBFncduEX1`) or a zstd stream (`28 B5 2F FD`) → `... : binary and zstd-compressed
+  exports are not supported.` (§15 deviation 2).
+- **Streaming byte parser** (128 KiB buffer, no `JSONSerialization`): any whitespace, any key
+  order, unknown keys and values of any kind skipped. Strings: all JSON escapes incl. `\uXXXX` and
+  surrogate pairs; raw bytes ≥ 0x20 (also 0x7F) taken as they are; keys are cut at 32 bytes,
+  `excluded` values at 32 bytes, names at 32 KiB.
+- **Document:** `[major, minor, {metadata}, root, ...]`. Major must be 1, minor is ignored,
+  metadata is skipped, extra elements after the root are skipped, then only whitespace may follow.
+- **Items:** a directory is `[{info}, children...]`, anything else `{info}`; the root must be a
+  directory. Keys are applied in file order on a state that starts as dir/reg with the parent's
+  `dev`:
+  `asize` → ownSize; `dsize` → ownBlocks = dsize >> 9 (rounded down); `dev`; `ino`;
+  `hlnkc: true` → link; `nlink` (≤ 2³¹−1) → nlink, and a non-dir with nlink > 1 becomes a link;
+  `notreg: true` → nonreg; `read_error: true` → `err` on a dir, `err` special otherwise;
+  `excluded`: `otherfs`/`othfs` → otherfs, `kernfs` → kernfs, anything else (incl. old
+  `frmlnk`) → pattern; `uid`/`gid` (u32), `mode` (u16), `mtime` (u64, a fractional part is
+  dropped). A link without `nlink` keeps 0 (the totals then use the number of links found, §4.2).
+  Extended fields are kept only with `-e` and only when at least one was present.
+- An excluded/special item written as an array must not have children.
 - Then `recomputeTotals`. Imported sessions: header tag `[imported]`, and delete/refresh/shell
   are disabled unless explicitly enabled (§7.2).
-- Parse errors: `Error reading file '<f>': <reason> (line L, column C).`.
+- **Parse errors:** `Error importing file on line L:C: <reason>.` where L counts newlines between
+  tokens and C is the number of bytes read on that line + 1 (ncdu's counters). Reasons:
+  `expected array`, `expected number`, `incompatible major format version`,
+  `expected array element`, `expected object`, `expected object or array`,
+  `parent item must be a directory`, `missing "name" field`, `duplicate key`,
+  `too long file name`, `trailing garbage`, `unexpected contents in an excluded directory`,
+  `integer out of range`, `expected boolean`, `expected string`, `invalid JSON`,
+  `invalid escape sequence`, `invalid hex digit`, `invalid character in string`,
+  `Unexpected low surrogate`, `Invalid low surrogate`, `not a file` (read hits a directory),
+  `I/O error`.
 
 ## 9. Screen model, rendering primitives, themes
 
@@ -914,7 +945,8 @@ jq -S 'walk(if type=="array" then (if (.[0]|type)=="object" and (.[0]|has("name"
 (same for b) ; diff /tmp/a.n /tmp/b.n   # must be empty
 ```
 `scripts/parity.sh [flags]` does all of this in a temp dir (normalizing with `python3`, so `jq`
-is not needed) and cleans up after itself.
+is not needed), also diffs `mcdu -f a.json -o c.json` against ncdu's file (import parity, from
+S5 on), and cleans up after itself.
 Repeat with `-e`, `-x`, `--exclude-caches`, `--exclude '*.bin'` and `-L`. Visual parity: run
 `ncdu DIR` in Terminal next to the mcdu window at the same rows×cols. Every screen must match
 character for character (colours per §9.4).
@@ -1027,11 +1059,13 @@ Deliberate deviations (keep this list complete):
    uses more memory on huge trees.
 5. **`progname` is `"mcdu"`** in exports. ncdu can import them (it ignores progname).
 6. **Sums saturate at UInt64.max** (ncdu: signed 63-bit clip). This only matters above 8 EiB.
-7. **mcdu additions:** mouse support, the menus in §12.6, font size, multiple windows, Copy Path.
+7. **Truncated number at end of input:** ncdu crashes on e.g. `[1,0,{"a":1` (it feeds back a
+   byte past the end of its buffer); mcdu reports `invalid JSON` at that position.
+8. **mcdu additions:** mouse support, the menus in §12.6, font size, multiple windows, Copy Path.
    None of them changes any keyboard behaviour.
-8. Config path is `~/.config/mcdu/config` / `/etc/mcdu.conf` (mcdu does not read ncdu's config).
-9. `q` closes the *window*. The app quits when the last window closes.
-10. **Colours come from ClassicCommander, not ncdu** (§9.4). `--color` takes ClassicCommander's
+9. Config path is `~/.config/mcdu/config` / `/etc/mcdu.conf` (mcdu does not read ncdu's config).
+10. `q` closes the *window*. The app quits when the last window closes.
+11. **Colours come from ClassicCommander, not ncdu** (§9.4). `--color` takes ClassicCommander's
     preset names. ncdu's scheme names are accepted but select the default. mcdu adds a `border`
     style (box border glyphs in the theme's `lines` colour).
 
@@ -1056,3 +1090,8 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   `latestMtime` holds the subtree's latest mtime so `ext` keeps own values (S3).
 - **1.4 — 2026-12-27:** §3: `Headless.swift` and `scripts/parity.sh`; §12.1: the export file is
   opened before scanning, error/exit rules and the progress-line erase sequence (S4).
+- **1.5 — 2026-12-27:** §8.2 rewritten from ncdu's parser source (S5): `dsize` rounds down,
+  `frmlnk` → pattern, `othfs` accepted, nlink > 1 makes a link, missing nlink stays 0, ncdu's exact
+  `Error importing file on line L:C: <reason>.` messages, binary/zstd detection. §2: ncdu's errno
+  wording for every `<reason>`. §7.2: `-X` error is `Error reading excludes from <file>: ...`.
+  §15: deviation 7 (truncated number at end of input); later deviations renumbered.

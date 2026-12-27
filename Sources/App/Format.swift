@@ -297,3 +297,19 @@ struct NaturalOrder {
         return nil
     }
 }
+
+extension Format {
+    /// ncdu's wording for common errno values; strerror(3) for the rest.
+    private static let errorStrings: [Int32: String] = [
+        EACCES: "Access denied", EPERM: "Access denied", ENOTEMPTY: "Directory not empty",
+        EDQUOT: "Disk quota exceeded", EBUSY: "File is busy", ETXTBSY: "File is busy",
+        ENOENT: "No such file or directory", EIO: "I/O error", EFBIG: "File too big",
+        EISDIR: "Is a directory", ENAMETOOLONG: "Filename too long", ENOSPC: "No space left on device",
+        ENOTDIR: "Not a directory", ENOMEM: "Out of memory", EMFILE: "Process file descriptor limit exceeded",
+        EROFS: "Read-only filesystem", ELOOP: "Symlink loop", ENFILE: "System file descriptor limit exceeded",
+    ]
+
+    static func errorString(_ code: Int32) -> String {
+        errorStrings[code] ?? String(cString: strerror(code))
+    }
+}

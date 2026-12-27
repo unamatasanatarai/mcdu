@@ -48,8 +48,8 @@ enum HeadlessTests {
             try expectEqual(message, "Error opening export file: No such file or directory.\n")
             let missing = capture { fd in code = Headless.run(try! invocation(["-o", "-", "/nonexistent-\(UUID())"]), errorOutput: fd) }
             try expectEqual(missing, "Error opening directory: No such file or directory.\n")
-            let imported = capture { fd in code = Headless.run(try! invocation(["-f", "x", "-o", "-"]), errorOutput: fd) }
-            try expectEqual(imported, "mcdu: -f is not available yet.\n")
+            let imported = capture { fd in code = Headless.run(try! invocation(["-f", "/nonexistent-x", "-o", "-"]), errorOutput: fd) }
+            try expectEqual(imported, "Error reading file '/nonexistent-x': No such file or directory.\n")
             try expectEqual(Headless.run(try invocation([])), 1)
         }
         t("progress printer lines and ANSI redraw") {

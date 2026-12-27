@@ -3,7 +3,7 @@ import Foundation
 enum OptionsTests {
     static func env(_ files: [String: String] = [:], unreadable: Set<String> = [], xdg: String? = nil) -> OptionEnvironment {
         OptionEnvironment(home: "/Users/me", xdgConfigHome: xdg, cpuCount: 8) { path in
-            if unreadable.contains(path) { throw OptionError(message: "Permission denied") }
+            if unreadable.contains(path) { throw OptionError(message: "Access denied") }
             return files[path]
         }
     }
@@ -136,8 +136,8 @@ enum OptionsTests {
             let e = env(["/p": "*.o\n\n.git/\n"])
             try expectEqual(try parse(["-X", "/p"], e).options.excludePatterns, ["*.o", ".git/"])
             try expectEqual(try parse(["--exclude-from=/p"], e).options.excludePatterns, ["*.o", ".git/"])
-            try expectEqual(error(["-X", "/missing"]), "Error reading /missing: No such file or directory.")
-            try expectEqual(error(["-X", "/p"], env(unreadable: ["/p"])), "Error reading /p: Permission denied.")
+            try expectEqual(error(["-X", "/missing"]), "Error reading excludes from /missing: No such file or directory.")
+            try expectEqual(error(["-X", "/p"], env(unreadable: ["/p"])), "Error reading excludes from /p: Access denied.")
         }
     }
 
@@ -203,7 +203,7 @@ enum OptionsTests {
             try expectEqual(error([], env([user: "-f x\n"])), "Unrecognized option in config file '\(user)': -f.\(hint)")
             try expectEqual(error([], env([user: "--sort size\n"])), "Unknown --sort option: size.\(hint)")
             try expectEqual(error([], env(unreadable: ["/etc/mcdu.conf"])),
-                            "Error opening /etc/mcdu.conf: Permission denied\(hint)")
+                            "Error opening /etc/mcdu.conf: Access denied\(hint)")
             try expectEqual(error(["--ignore-config"], env(unreadable: ["/etc/mcdu.conf"])), "<no error>")
             try expectEqual(error([], env([user: "dir\n"])), "Unrecognized option in config file '\(user)': dir.\(hint)")
         }

@@ -25,7 +25,7 @@ enum Headless {
     }
 
     private static func load(_ inv: Invocation, feedback: ScanUI, errorOutput: Int32) throws -> Node {
-        if inv.importFile != nil { throw ExportError(message: "mcdu: -f is not available yet.") }
+        if let file = inv.importFile { return try JSONImport.load(file, extended: inv.options.extended) }
         let scanner = Scanner(options: inv.options)
         let path = Scanner.resolve(inv.scanDir ?? ".")
         if feedback == .none { return try scanner.scan(path) }

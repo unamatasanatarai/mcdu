@@ -82,7 +82,7 @@ struct OptionEnvironment {
     static func readLiveFile(_ path: String) throws -> String? {
         guard FileManager.default.fileExists(atPath: path) else { return nil }
         guard let data = FileManager.default.contents(atPath: path) else {
-            throw OptionError(message: String(cString: strerror(EACCES)))
+            throw OptionError(message: Format.errorString(EACCES))
         }
         return String(decoding: data, as: UTF8.self)
     }
@@ -288,9 +288,9 @@ enum OptionTable {
     /// Patterns from an exclude file: one per line, empty lines ignored.
     static func excludeFile(_ path: String, _ env: OptionEnvironment) throws -> [String] {
         let text: String?
-        do { text = try env.readFile(path) } catch { throw OptionError(message: "Error reading \(path): \(error).") }
+        do { text = try env.readFile(path) } catch { throw OptionError(message: "Error reading excludes from \(path): \(error).") }
         guard let contents = text else {
-            throw OptionError(message: "Error reading \(path): \(String(cString: strerror(ENOENT))).")
+            throw OptionError(message: "Error reading excludes from \(path): \(Format.errorString(ENOENT)).")
         }
         return contents.split(whereSeparator: \.isNewline).map(String.init).filter { !$0.isEmpty }
     }

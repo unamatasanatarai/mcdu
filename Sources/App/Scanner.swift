@@ -137,7 +137,7 @@ final class Scanner {
     }
 
     static func openError(_ code: Int32) -> ScanError {
-        ScanError(message: "Error opening directory: \(String(cString: strerror(code))).")
+        ScanError(message: "Error opening directory: \(Format.errorString(code)).")
     }
 
     /// One open file descriptor per directory level is kept while descending; allow deep trees.

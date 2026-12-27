@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compares `ncdu -o` and `mcdu -o` on the fixture tree (SPEC.md §13.3).
+# Compares `ncdu -o` and `mcdu -o` on the fixture tree, and ncdu's export converted by
+# `mcdu -f ... -o ...` (SPEC.md §13.3).
 # Usage: scripts/parity.sh [scan flags...]     e.g. scripts/parity.sh -e --exclude-caches
 # Exit status 0 when the normalized exports are identical.
 
@@ -16,6 +17,7 @@ trap cleanup EXIT
 "${project_dir}/scripts/make_fixture.sh" "${work}/tree" >/dev/null
 "$ncdu" --ignore-config -0 "$@" -o "${work}/ncdu.json" "${work}/tree"
 "$mcdu" --ignore-config -0 "$@" -o "${work}/mcdu.json" "${work}/tree"
+"$mcdu" --ignore-config -0 "$@" -f "${work}/ncdu.json" -o "${work}/import.json"
 
 normalize() {
     python3 -I - "$1" <<'PY'
@@ -33,9 +35,12 @@ print(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False))
 PY
 }
 
-if diff <(normalize "${work}/ncdu.json") <(normalize "${work}/mcdu.json"); then
-    printf '%s\n' "parity OK: $*"
-else
-    printf '%s\n' "parity FAILED: $*" >&2
-    exit 1
-fi
+status=0
+for file in mcdu import; do
+    if ! diff <(normalize "${work}/ncdu.json") <(normalize "${work}/${file}.json"); then
+        printf '%s\n' "parity FAILED (${file}): $*" >&2
+        status=1
+    fi
+done
+[[ $status -eq 0 ]] && printf '%s\n' "parity OK (scan + import): $*"
+exit "$status"
