@@ -10,7 +10,7 @@ rules in §1–§13, must recreate the whole app from the template repository. W
 or changed, update this spec **first** (the relevant section, a §14 step, and a §16 changelog
 line), then write the code. A behaviour that isn't in this spec is a bug, in the code or in the spec.
 
-- Spec version: **1.17** (2026-12-27)
+- Spec version: **1.18** (2026-12-28)
 - Reference implementation: ncdu 2.9.2 (`/opt/local/bin/ncdu`; source tarball at
   `/opt/local/var/macports/distfiles/ncdu/ncdu-2.9.2.tar.gz`, MIT licensed). mcdu copies
   *behaviour*, never code. Every rule below was checked against that source.
@@ -69,7 +69,8 @@ line), then write the code. A behaviour that isn't in this spec is a bug, in the
     `.crap/baseline.json`): coverage + CRAP gate. **Every function must have CRAP ≤ 6**, so keep
     functions small and well tested.
   - Releases are made with the external `ggrel` tool, configured by the `.release.sh` hook
-    (tests, `make dmg`, the DMG as the release asset). There is no `make release`.
+    (tests, `make dmg`, the DMG as the release asset). There is no `make release`. The hook
+    commits the incremented `BUILD_NUMBER` as its own commit and never amends.
 - **Tests never open on-screen windows or Finder windows** and never call `makeKeyAndOrderFront`,
   `NSApp.run` or `NSWorkspace.open`. All logic is pure and testable without a window (§13).
 - **KISS:** no extra abstraction layers, protocols-for-testing or config systems beyond what this
@@ -1306,3 +1307,6 @@ Open decisions (defaults chosen; change them here if the user decides otherwise)
   the golden; §10.4 mtime sort puts entries *with* extended data first, dirs use the subtree's
   latest mtime, and the sort is stable; §10.5 views are saved after every key; §10.6 `d`/`i` on
   `/..`, Enter only opens `dir`s; §13.3 `scripts/screen_parity.sh`.
+- **1.18 — 2026-12-28:** §2: the `.release.sh` hook commits `BUILD_NUMBER` separately instead
+  of `git commit --amend`, which rewrote an already-pushed commit when VERSION was already at the
+  target version (no bump commit), diverging master from origin and failing the push.
